@@ -1,0 +1,345 @@
+.dolan-sb-shell {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
+  width: 100% !important;
+  margin-top: 16px !important;
+  padding: 20px !important;
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 18px !important;
+}
+
+.dolan-sb-topbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+  padding: 14px 18px !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 14px !important;
+}
+
+.dolan-sb-brand,
+.dolan-sb-top-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+}
+
+.dolan-sb-logo-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  background: #2563eb !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+.dolan-sb-hero-title {
+  margin: 0 !important;
+  font-size: 24px !important;
+  font-weight: 800 !important;
+  color: #0f172a !important;
+}
+
+.dolan-sb-hero-sub {
+  margin: 4px 0 0 !important;
+  font-size: 14px !important;
+  color: #64748b !important;
+}
+
+.dolan-sb-subhead {
+  margin: 18px 0 12px !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+}
+
+/* Login Grid & QR */
+.dolan-sb-login-grid {
+  display: grid !important;
+  grid-template-columns: 1.2fr 1fr !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+
+.dolan-sb-qr-card,
+.dolan-sb-login-form {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 16px !important;
+  padding: 20px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04) !important;
+}
+
+.dolan-sb-qr-card {
+  display: flex !important;
+  gap: 18px !important;
+  align-items: center !important;
+}
+
+.dolan-sb-qr-box {
+  position: relative !important;
+  width: 112px !important;
+  height: 112px !important;
+  min-width: 112px !important;
+  border: 2px solid #0f172a !important;
+  border-radius: 12px !important;
+  background: #f8fafc !important;
+  overflow: hidden !important;
+}
+
+.qr-corner {
+  position: absolute !important;
+  width: 24px !important;
+  height: 24px !important;
+  border: 4px solid #0f172a !important;
+  border-radius: 5px !important;
+  background: #ffffff !important;
+}
+
+.qr-corner.tl { top: 8px !important; left: 8px !important; }
+.qr-corner.tr { top: 8px !important; right: 8px !important; }
+.qr-corner.bl { bottom: 8px !important; left: 8px !important; }
+
+.qr-dots {
+  position: absolute !important;
+  inset: 38px 10px 10px 38px !important;
+  background-image: radial-gradient(#0f172a 2.5px, transparent 2.5px) !important;
+  background-size: 9px 9px !important;
+}
+
+.dolan-sb-qr-copy {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+.dolan-sb-pill {
+  align-self: flex-start !important;
+  background: #dcfce7 !important;
+  color: #166534 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  padding: 3px 10px !important;
+  border-radius: 999px !important;
+}
+
+.dolan-sb-code-line {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  font-size: 13px !important;
+}
+
+.dolan-sb-code-line strong {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border: 1px dashed #60a5fa !important;
+  padding: 3px 9px !important;
+  border-radius: 8px !important;
+}
+
+.dolan-sb-login-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+.dolan-sb-login-form label:not(.dolan-sb-check) {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+}
+
+.dolan-sb-login-form input[type="email"],
+.dolan-sb-login-form input[type="password"] {
+  width: 100% !important;
+  padding: 10px 12px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+}
+
+.dolan-sb-check {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 13px !important;
+}
+
+/* Home / Beranda Smartboard */
+.dolan-sb-home-grid {
+  display: grid !important;
+  grid-template-columns: 1.6fr 1fr !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+
+.dolan-sb-home-main {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 16px !important;
+  padding: 20px !important;
+}
+
+.dolan-sb-session-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+.dolan-sb-session-card {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  padding: 14px 16px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 14px !important;
+  background: #f8fafc !important;
+}
+
+.dolan-sb-ses-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  border-radius: 12px !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+.dolan-sb-ses-badge.tone-amber { background: #d97706 !important; }
+.dolan-sb-ses-badge.tone-blue { background: #2563eb !important; }
+
+.dolan-sb-ses-info {
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+.dolan-sb-ses-info span {
+  font-size: 12.5px !important;
+  color: #64748b !important;
+}
+
+.dolan-sb-home-side {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+}
+
+.dolan-sb-dark-card {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  border-radius: 16px !important;
+  padding: 18px !important;
+}
+
+.dolan-sb-dark-label {
+  font-size: 11px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: #94a3b8 !important;
+}
+
+.dolan-sb-dark-class {
+  display: block !important;
+  margin-top: 6px !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+}
+
+.dolan-sb-dark-students {
+  margin: 4px 0 12px !important;
+  font-size: 13px !important;
+  color: #cbd5e1 !important;
+}
+
+.dolan-sb-dark-outline-btn {
+  width: 100% !important;
+  padding: 9px 14px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(248, 250, 252, 0.24) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+.dolan-sb-history-title {
+  margin: 0 0 10px !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+}
+
+.dolan-sb-history-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.dolan-sb-history-list li {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  font-size: 13px !important;
+}
+
+/* Tombol */
+.dolan-sb-btn-orange {
+  padding: 10px 16px !important;
+  border: none !important;
+  border-radius: 10px !important;
+  background: #ea580c !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+.dolan-sb-btn-orange.full {
+  width: 100% !important;
+}
+
+.dolan-sb-ghost-btn {
+  padding: 8px 14px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+@media (max-width: 860px) {
+  .dolan-sb-login-grid,
+  .dolan-sb-home-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .dolan-sb-qr-card,
+  .dolan-sb-session-card {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+}
