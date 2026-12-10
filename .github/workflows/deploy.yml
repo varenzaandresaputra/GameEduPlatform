@@ -1,4 +1,4 @@
-name: Deploy EduQuest ke GitHub Pages
+name: Deploy GameEdu ke GitHub Pages
 
 on:
   push:
@@ -16,9 +16,6 @@ concurrency:
 
 jobs:
   build:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout kode
@@ -34,6 +31,8 @@ jobs:
         run: npm ci
 
       - name: Build aplikasi
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: npm run build
 
       - name: Upload artefak Pages
