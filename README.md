@@ -1,6 +1,6 @@
 # GameEdu
 
-Aplikasi web berbasis React untuk kebutuhan **Dashboard Guru**, **Tambah Soal**, **Bank Soal**, serta simulasi **Smartboard**, **Perebutan Zona**, dan **Mobile** pada rombel **XII MIPA 1** (Tim Garuda, Rajawali, Elang, dan Merpati).
+Aplikasi web berbasis React untuk kebutuhan **Dashboard Guru**, **Tambah Soal**, **Bank Soal**, serta simulasi **Smartboard**, **Perebutan Zona**, dan **Mobile** pada rombel **XII MIPA 3** (Tim Singo, Rajawali, Badak, dan Garuda).
 
 ## Anggota Kelompok
 - **Ketua Kelompok:** [Varenza Andre Saputra] ([2455202073])
