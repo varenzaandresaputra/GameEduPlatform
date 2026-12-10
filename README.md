@@ -83,14 +83,3 @@ Untuk memakai HP di jaringan lokal, atur `VITE_API_URL` di `.env` root ke alamat
 komputer yang menjalankan API, lalu mulai Vite dengan `npm run dev -- --host 0.0.0.0`.
 Dokumentasi event realtime tersedia di `docs\EVENTS.md`.
 
-## Deploy Frontend ke GitHub Pages
-
-1. Pada repository GitHub, buka **Settings > Pages**, lalu pilih **GitHub Actions**
-   sebagai sumber build dan deployment.
-2. Push perubahan ke branch `main`; workflow akan membangun dan menerbitkan frontend.
-3. URL frontend adalah `https://varenzaandresaputra.github.io/GameEduPlatform/`.
-
-GitHub Pages hanya meng-host frontend. Agar login dan permainan realtime berfungsi
-online, deploy API Socket.IO dan database MySQL ke layanan yang dapat diakses publik,
-lalu tambahkan repository variable `VITE_API_URL` di **Settings > Secrets and variables
-> Actions > Variables** dengan URL dasar server API, tanpa akhiran `/api`.
