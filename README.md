@@ -51,7 +51,8 @@ REST di `docs\API.md`, dan referensi realtime di `docs\EVENTS.md`.
 
 Deploy tiga bagian secara terpisah: Supabase untuk database, Render untuk API
 Express/Socket.IO, dan Vercel untuk frontend. `render.yaml` menyiapkan blueprint API;
-`vercel.json` menyiapkan build frontend.
+`vercel.json` menyiapkan build frontend, sedangkan `.vercelignore` mencegah folder
+backend `api/` ikut terdeteksi sebagai Serverless Functions di Vercel.
 
 1. **Database Supabase:** buat proyek baru, buka **SQL Editor**, lalu jalankan
    `api/database/schema.supabase.sql`. Jangan jalankan seed akun contoh pada database
