@@ -5,25 +5,32 @@ REST API untuk dashboard guru, smartboard, dan aplikasi siswa. Semua endpoint di
 
 ## Menjalankan API
 
-Persyaratan: Node.js 20+ dan MySQL 8+.
+Persyaratan: Node.js 20+ dan database PostgreSQL (Supabase).
 
 ```powershell
-mysql -u root -p < api\database\schema.sql
-mysql -u root -p gameedu < api\database\seed.sql
-cd api
-Copy-Item .env.example .env
-npm install
+Copy-Item api\.env.example api\.env
+Set-Location api
+npm ci
 npm run dev
 ```
 
-Isi konfigurasi database dan `JWT_SECRET` di `api/.env` sebelum menjalankan API.
-`JWT_SECRET` harus berupa nilai acak sekurang-kurangnya 32 karakter. `CORS_ORIGIN`
-berisi `*` untuk pengembangan, atau daftar origin yang dipisahkan koma.
+Sebelum menjalankan API, buat proyek Supabase dan jalankan
+`api/database/schema.supabase.sql` melalui SQL Editor. Jalankan
+`api/database/seed.supabase.sql` jika memerlukan data contoh. Isi `DATABASE_URL`
+dengan connection string **Session pooler** Supabase dan `JWT_SECRET` dengan nilai
+acak sekurang-kurangnya 32 karakter di `api/.env`. `CORS_ORIGIN` berisi `*` untuk
+pengembangan atau daftar origin frontend yang dipisahkan koma.
 
 Untuk menghubungkan frontend guru dan smartboard, buat file `.env` di root project
-dengan `VITE_API_URL=http://localhost:3000`, lalu jalankan frontend dengan `npm run dev`.
+dengan `VITE_API_URL=http://localhost:3000`, lalu jalankan frontend dari root project
+dengan `npm run dev`.
 Untuk akses dari perangkat lain, ganti `localhost` dengan alamat IP komputer API dan
 atur `CORS_ORIGIN` di `api/.env` ke origin frontend yang diizinkan.
+
+Untuk deployment publik, gunakan Supabase untuk database, Render untuk API
+Express/Socket.IO, dan Vercel untuk frontend. Konfigurasi layanan dan langkah
+deployment tersedia di `render.yaml`, `vercel.json`, dan bagian deploy publik pada
+`README.md`.
 
 Data contoh menyediakan guru `guru@gameedu.id` dengan kata sandi `GameEdu123!`.
 Ubah kata sandi akun seed sebelum menggunakan API di luar lingkungan lokal. Kode kelas

@@ -16,53 +16,69 @@ npm run dev
 
 ## Backend API GameEdu
 
-Backend Express, Socket.IO, dan skema MySQL tersedia di folder `api/`. Persyaratan:
-Node.js 20+ dan MySQL 8+ (MariaDB 10.11 juga dapat dipakai).
+Backend Express dan Socket.IO tersedia di folder `api/` dan memakai PostgreSQL
+(Supabase). Persyaratan lokal: Node.js 20+ dan proyek Supabase.
 
-1. Buat database `gameedu` dan data contoh:
-
-   ```powershell
-   cmd /c "mysql -u root -p < api\database\schema.sql"
-   cmd /c "mysql -u root -p gameedu < api\database\seed.sql"
-   ```
-
-2. Salin `api\.env.example` menjadi `api\.env`, kemudian atur koneksi MySQL dan
-   `JWT_SECRET` (rahasia acak minimal 32 karakter):
+1. Di Supabase, buka **SQL Editor**, jalankan `api/database/schema.supabase.sql`,
+   lalu jalankan `api/database/seed.supabase.sql` jika membutuhkan data contoh.
+2. Salin `api\.env.example` ke `api\.env`. Isi `DATABASE_URL` dari Supabase
+   **Session pooler** dan ubah `JWT_SECRET` menjadi rahasia acak minimal 32 karakter.
+3. Jalankan API dan frontend di dua terminal:
 
    ```powershell
-   Copy-Item api\.env.example api\.env
    cd api
-   npm install
+   npm ci
    npm run dev
    ```
-
-   Biarkan terminal ini tetap berjalan.
-
-   Jika database GameEdu sudah ada, jalankan migrasi satu kali sebelum menyalakan API:
-
-   ```powershell
-   cmd /c "mysql -u root -p gameedu < api\database\migrations\001_session_attempts.sql"
-   ```
-
-   Migrasi ini menambahkan riwayat percobaan sesi tanpa menghapus jawaban atau skor lama.
-
-3. Buka terminal PowerShell kedua di root project. Salin `.env.example` ke `.env`,
-   pastikan `VITE_API_URL=http://localhost:3000`, lalu jalankan frontend:
 
    ```powershell
    Copy-Item .env.example .env
-   npm install
+   npm ci
    npm run dev
    ```
 
-4. Buka `http://localhost:5173/GameEduPlatform/` di browser. API lokal tersedia pada
-   `http://localhost:3000/api`.
+   Frontend lokal menggunakan `VITE_API_URL=http://localhost:3000`. Buka
+   `http://localhost:5173/GameEduPlatform/`.
 
-Akun contoh lokal: `guru@gameedu.id` / `GameEdu123!`. Ganti kata sandi contoh sebelum
-digunakan di luar pengembangan lokal.
+Jangan commit atau membagikan file `.env` maupun connection string database.
+Data contoh menyediakan akun `guru@gameedu.id` / `GameEdu123!`; ganti kata sandinya
+sebelum aplikasi dipakai sungguhan.
 
 Daftar request Postman tersedia di `docs\gameedu.postman_collection.json`, dokumentasi
 REST di `docs\API.md`, dan referensi realtime di `docs\EVENTS.md`.
+
+## Deploy publik (Supabase, Render, dan Vercel)
+
+Deploy tiga bagian secara terpisah: Supabase untuk database, Render untuk API
+Express/Socket.IO, dan Vercel untuk frontend. `render.yaml` menyiapkan blueprint API;
+`vercel.json` menyiapkan build frontend.
+
+1. **Database Supabase:** buat proyek baru, buka **SQL Editor**, lalu jalankan
+   `api/database/schema.supabase.sql`. Jangan jalankan seed akun contoh pada database
+   publik; file `api/database/seed.supabase.sql` hanya untuk pengujian/demo.
+   Di **Project Settings > Database**, salin connection string **Session pooler**
+   (port 5432). Pastikan password database sudah diganti sesuai password proyekmu.
+2. **API Render:** push repository ke GitHub, buat akun Render, lalu pilih
+   **New > Blueprint** dan sambungkan repository. Render akan membaca `render.yaml`.
+   Isi environment variables `DATABASE_URL` (connection string Supabase),
+   `JWT_SECRET` (buat nilai acak minimal 32 karakter, misalnya dengan Node.js:
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`),
+   dan `CORS_ORIGIN` dengan
+   `*` sementara agar API dapat dideploy sebelum domain frontend diketahui. Tunggu
+   deploy sukses dan catat URL API Render.
+3. **Frontend Vercel:** buat akun Vercel, pilih **Add New > Project**, impor repository
+   GitHub ini, dan gunakan root directory proyek. Tambahkan environment variable
+   `VITE_API_URL` berisi URL dasar API Render (misalnya
+   `https://<nama-api>.onrender.com`, tanpa `/api`). Deploy; Vercel akan memakai
+   `vercel.json` untuk build Vite dan routing SPA. Catat domain Vercel.
+4. Kembali ke Render, ganti `CORS_ORIGIN` dari `*` ke domain Vercel yang tepat
+   (misalnya `https://nama-proyek.vercel.app`, tanpa garis miring di akhir), lalu
+   deploy ulang API. Buka domain Vercel dan uji login, kelas, serta sesi realtime.
+
+Gunakan **Production** environment variables pada kedua layanan. Jangan masukkan
+`DATABASE_URL` atau `JWT_SECRET` ke Vercel, ke kode frontend, atau ke GitHub. Paket
+gratis Render dapat tidur saat tidak digunakan sehingga permintaan pertama mungkin
+lambat; pilih paket yang selalu aktif jika aplikasi perlu selalu responsif.
 
 ## Cara Memainkan Sesi Game
 
