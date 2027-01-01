@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { createServer } from "node:http";
+import os from "node:os";
 import process from "node:process";
 import { Server } from "socket.io";
 import app from "./app.js";
@@ -26,9 +27,17 @@ try {
   await pool.query("SELECT 1");
   server.listen(port, "0.0.0.0", () => {
     console.log(`GameEdu API berjalan di http://localhost:${port}`);
+    const nets = os.networkInterfaces();
+    const lanIps = Object.values(nets)
+      .flat()
+      .filter((item) => item && item.family === "IPv4" && !item.internal)
+      .map((item) => item.address);
+    for (const ip of lanIps) {
+      console.log(`Akses jaringan (HP / Smartboard / Laptop lain): http://${ip}:${port}`);
+    }
   });
 } catch (error) {
-  console.error("Tidak dapat terhubung ke MySQL. Periksa konfigurasi DB di file .env.", error);
+  console.error("Tidak dapat terhubung ke PostgreSQL/Supabase. Periksa DATABASE_URL di file .env.", error);
   process.exitCode = 1;
 }
 

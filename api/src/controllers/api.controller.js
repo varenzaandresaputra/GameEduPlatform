@@ -72,6 +72,20 @@ function guruToken(guru) {
   });
 }
 
+function validateNewGuru(body) {
+  const nama = requiredText(body.nama, "Nama lengkap");
+  const email = requiredText(body.email, "Email").toLowerCase();
+  const password = requiredText(body.password, "Kata sandi");
+  if (password.length < 6) {
+    const error = new Error("Kata sandi minimal 6 karakter");
+    error.status = 400;
+    throw error;
+  }
+  const mapel = typeof body.mapel === "string" && body.mapel.trim() ? body.mapel.trim() : null;
+  const sekolah = typeof body.sekolah === "string" && body.sekolah.trim() ? body.sekolah.trim() : null;
+  return { nama, email, password, mapel, sekolah };
+}
+
 const loginGuru = asyncHandler(async (req, res) => {
   const email = requiredText(req.body.email, "Email").toLowerCase();
   const password = requiredText(req.body.password, "Kata sandi");
@@ -83,10 +97,90 @@ const loginGuru = asyncHandler(async (req, res) => {
   return success(res, { token: guruToken(profile), guru: profile }, "Berhasil masuk");
 });
 
+const registerGuru = asyncHandler(async (req, res) => {
+  const { nama, email, password, mapel, sekolah } = validateNewGuru(req.body);
+  if (await Auth.findGuruByEmail(email)) {
+    return fail(res, 409, "Email guru sudah terdaftar");
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  const profile = await Auth.createGuru({ nama, email, passwordHash, mapel, sekolah });
+  return success(res, { token: guruToken(profile), guru: profile }, "Akun guru berhasil dibuat", 201);
+});
+
+const listGuru = asyncHandler(async (req, res) => success(res, await Auth.listGuru()));
+
+const createGuruAccount = asyncHandler(async (req, res) => {
+  const { nama, email, password, mapel, sekolah } = validateNewGuru(req.body);
+  if (await Auth.findGuruByEmail(email)) {
+    return fail(res, 409, "Email guru sudah terdaftar");
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  const profile = await Auth.createGuru({ nama, email, passwordHash, mapel, sekolah });
+  return success(res, { guru: profile }, "Data guru berhasil ditambahkan", 201);
+});
+
+const updateProfilGuru = asyncHandler(async (req, res) => {
+  const updates = {};
+  if (Object.hasOwn(req.body, "nama")) updates.nama = requiredText(req.body.nama, "Nama lengkap");
+  if (Object.hasOwn(req.body, "email")) {
+    const email = requiredText(req.body.email, "Email").toLowerCase();
+    const existing = await Auth.findGuruByEmail(email);
+    if (existing && Number(existing.id) !== Number(req.guru.id)) {
+      return fail(res, 409, "Email sudah digunakan guru lain");
+    }
+    updates.email = email;
+  }
+  if (Object.hasOwn(req.body, "mapel")) {
+    updates.mapel = typeof req.body.mapel === "string" && req.body.mapel.trim() ? req.body.mapel.trim() : null;
+  }
+  if (Object.hasOwn(req.body, "sekolah")) {
+    updates.sekolah = typeof req.body.sekolah === "string" && req.body.sekolah.trim() ? req.body.sekolah.trim() : null;
+  }
+  const profile = await Auth.updateGuru(req.guru.id, updates);
+  return success(res, profile, "Profil guru berhasil diperbarui");
+});
+
+const updatePasswordGuru = asyncHandler(async (req, res) => {
+  const password = requiredText(req.body.password, "Kata sandi baru");
+  if (password.length < 6) {
+    return fail(res, 400, "Kata sandi minimal 6 karakter");
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  await Auth.updateGuruPassword(req.guru.id, passwordHash);
+  return success(res, { updated: true }, "Kata sandi berhasil diperbarui");
+});
+
 const createPairing = asyncHandler(async (req, res) => {
   const nama = requiredText(req.body.nama, "Nama smartboard");
   const smartboard = await Auth.saveSmartboard(req.guru.id, nama, String(randomInt(100000, 1000000)));
   return success(res, smartboard, "Kode pairing dibuat", 201);
+});
+
+const listPairing = asyncHandler(async (req, res) =>
+  success(res, await Auth.listSmartboardsByGuru(req.guru.id)));
+
+const removePairing = asyncHandler(async (req, res) => {
+  const deleted = await Auth.deleteSmartboard(req.guru.id, req.params.id);
+  return deleted
+    ? success(res, { id: Number(req.params.id) }, "Smartboard diputuskan")
+    : fail(res, 404, "Smartboard tidak ditemukan");
+});
+
+const listSmartboardSesi = asyncHandler(async (req, res) => {
+  const token = req.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return fail(res, 401, "Token smartboard diperlukan");
+  let payload;
+  try {
+    payload = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    return fail(res, 401, "Token smartboard tidak valid atau kedaluwarsa");
+  }
+  if (payload.role !== "smartboard" || !payload.guruId) {
+    return fail(res, 403, "Akses khusus smartboard");
+  }
+  await Auth.touchSmartboard(payload.sub);
+  const sesi = await Sesi.listSesi(payload.guruId);
+  return success(res, sesi);
 });
 
 const confirmPairing = asyncHandler(async (req, res) => {
@@ -219,7 +313,7 @@ const readSiswa = asyncHandler(async (req, res) => {
   const riwayat = await query(
     `SELECT se.id, se.nama, se.status, ps.poin, ps.tim
      FROM peserta_sesi ps JOIN sesi se ON se.id = ps.sesi_id
-     WHERE ps.siswa_id = ? ORDER BY se.created_at DESC`,
+     WHERE ps.siswa_id = $1 ORDER BY se.created_at DESC`,
     [siswa.id],
   );
   return success(res, { ...siswa, sesi: riwayat });
@@ -366,7 +460,8 @@ const mobile = {
 };
 
 export {
-  loginGuru, createPairing, confirmPairing,
+  loginGuru, registerGuru, listGuru, createGuruAccount, updateProfilGuru, updatePasswordGuru,
+  createPairing, listPairing, removePairing, confirmPairing, listSmartboardSesi,
   listKuis, createKuis, readKuis, updateKuis, removeKuis,
   createSoal, updateSoal, removeSoal,
   listKelas, createKelas, updateKelas, removeKelas,

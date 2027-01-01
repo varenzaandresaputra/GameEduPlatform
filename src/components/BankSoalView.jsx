@@ -70,12 +70,27 @@ function makeCodeFromTitle(title = "") {
   return (initials || "KZS").slice(0, 3);
 }
 
+const SUBJECT_CHOICES = [
+  "Matematika",
+  "Biologi",
+  "Fisika",
+  "Kimia",
+  "Sejarah",
+  "Bahasa Indonesia",
+  "Bahasa Inggris",
+  "Informatika",
+];
+
 export default function BankSoalView({
   questions = [],
   onGoTambahSoal,
   onDeleteQuestion,
   onResetDefault,
   apiMode = false,
+  apiQuizzes = [],
+  defaultSubject = "Matematika",
+  onSaveQuiz,
+  onDeleteQuiz,
 }) {
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("Semua");
@@ -96,11 +111,13 @@ export default function BankSoalView({
   const [activeModal, setActiveModal] = useState(null); // null | "quiz-form" | "preview"
   const [editingQuiz, setEditingQuiz] = useState(null);
   const [previewQuizId, setPreviewQuizId] = useState(null);
+  const [quizError, setQuizError] = useState("");
+  const [isSavingQuiz, setIsSavingQuiz] = useState(false);
 
   // State form tambah/edit kuis
   const [formTitle, setFormTitle] = useState("");
   const [formCode, setFormCode] = useState("");
-  const [formSubject, setFormSubject] = useState("Matematika");
+  const [formSubject, setFormSubject] = useState(defaultSubject || "Matematika");
   const [formGrade, setFormGrade] = useState("Kelas XI");
   const [formStatus, setFormStatus] = useState("Siap");
   const [formAccent, setFormAccent] = useState("indigo");
@@ -115,9 +132,33 @@ export default function BankSoalView({
 
   // Gabungkan kuis bawaan + kuis dari props `questions` + kuis buatan user
   const quizCards = useMemo(() => {
+    if (apiMode) {
+      const accents = ["amber", "indigo", "teal", "rose", "gold"];
+      return (apiQuizzes || []).map((quiz, index) => {
+        const matchedQuestions = (questions || []).filter(
+          (q) => Number(q.kuisId) === Number(quiz.id),
+        );
+        const title = [quiz.bab, quiz.judul].filter(Boolean).join(" · ") || quiz.judul;
+        return {
+          id: `api-${quiz.id}`,
+          apiId: quiz.id,
+          rawTitle: quiz.judul,
+          rawBab: quiz.bab || "",
+          code: makeCodeFromTitle(quiz.bab || quiz.judul),
+          accent: accents[index % accents.length],
+          title,
+          subject: quiz.mapel || defaultSubject || "Umum",
+          grade: quiz.kelas_sasaran || "Semua kelas",
+          status: quiz.status === "siap" ? "Siap" : "Draf",
+          matchedQuestions,
+          totalSoal: matchedQuestions.length || Number(quiz.jumlah_soal) || 0,
+        };
+      });
+    }
+
     const map = new Map();
 
-    (apiMode ? [] : DEFAULT_QUIZ_CARDS).forEach((item) => {
+    DEFAULT_QUIZ_CARDS.forEach((item) => {
       if (!hiddenQuizIds.includes(item.id)) {
         map.set(item.title.toLowerCase(), {
           ...item,
@@ -155,7 +196,7 @@ export default function BankSoalView({
     });
 
     // Terapkan kuis custom atau hasil edit user
-    (apiMode ? [] : customQuizzes).forEach((cq) => {
+    customQuizzes.forEach((cq) => {
       const key = cq.title.toLowerCase();
       const existing = map.get(key);
       map.set(key, {
@@ -179,15 +220,15 @@ export default function BankSoalView({
         totalSoal,
       };
     });
-  }, [questions, customQuizzes, hiddenQuizIds, apiMode]);
+  }, [questions, customQuizzes, hiddenQuizIds, apiMode, apiQuizzes, defaultSubject]);
 
   const subjectTabs = useMemo(() => {
-    const base = ["Semua", "Matematika", "Biologi", "Sejarah"];
+    const base = apiMode ? ["Semua"] : ["Semua", "Matematika", "Biologi", "Sejarah"];
     const extra = quizCards
       .map((c) => c.subject)
       .filter((s) => s && !base.includes(s));
     return [...base, ...new Set(extra)];
-  }, [quizCards]);
+  }, [quizCards, apiMode]);
 
   const filteredCards = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -210,30 +251,54 @@ export default function BankSoalView({
 
   const openNewQuiz = () => {
     setEditingQuiz(null);
+    setQuizError("");
     setFormTitle("");
     setFormCode("");
-    setFormSubject("Matematika");
+    setFormSubject(defaultSubject || "Matematika");
     setFormGrade("Kelas XI");
-    setFormStatus("Draf");
+    setFormStatus("Siap");
     setFormAccent("indigo");
     setActiveModal("quiz-form");
   };
 
   const openEditQuiz = (card) => {
     setEditingQuiz(card);
-    setFormTitle(card.title);
-    setFormCode(card.code);
-    setFormSubject(card.subject);
+    setQuizError("");
+    setFormTitle(card.rawTitle || card.title);
+    setFormCode(card.rawBab || card.code);
+    setFormSubject(card.subject || defaultSubject || "Matematika");
     setFormGrade(card.grade || "Kelas XI");
     setFormStatus(card.status || "Siap");
     setFormAccent(card.accent || "indigo");
     setActiveModal("quiz-form");
   };
 
-  const handleSaveQuizForm = (e) => {
+  const handleSaveQuizForm = async (e) => {
     e.preventDefault();
     const cleanTitle = formTitle.trim();
     if (!cleanTitle) return;
+
+    if (apiMode && typeof onSaveQuiz === "function") {
+      setQuizError("");
+      setIsSavingQuiz(true);
+      try {
+        const saved = await onSaveQuiz({
+          id: editingQuiz?.apiId,
+          judul: cleanTitle,
+          mapel: formSubject.trim() || defaultSubject || "Umum",
+          bab: formCode.trim() || null,
+          kelasSasaran: formGrade.trim() || null,
+          status: formStatus === "Siap" ? "siap" : "draf",
+        });
+        setSelectedQuizId(`api-${saved.id}`);
+        setActiveModal(null);
+      } catch (error) {
+        setQuizError(error.message || "Kuis gagal disimpan.");
+      } finally {
+        setIsSavingQuiz(false);
+      }
+      return;
+    }
 
     const payload = {
       id: editingQuiz ? editingQuiz.id : `custom-${Date.now()}`,
@@ -260,9 +325,19 @@ export default function BankSoalView({
     setActiveModal(null);
   };
 
-  const handleDeleteQuizCard = (card) => {
-    setCustomQuizzes((prev) => prev.filter((item) => item.id !== card.id));
-    setHiddenQuizIds((prev) => (prev.includes(card.id) ? prev : [...prev, card.id]));
+  const handleDeleteQuizCard = async (card) => {
+    if (apiMode && typeof onDeleteQuiz === "function" && card.apiId) {
+      setQuizError("");
+      try {
+        await onDeleteQuiz(card.apiId);
+      } catch (error) {
+        setQuizError(error.message || "Kuis tidak dapat dihapus (pastikan tidak dipakai di sesi aktif).");
+        return;
+      }
+    } else {
+      setCustomQuizzes((prev) => prev.filter((item) => item.id !== card.id));
+      setHiddenQuizIds((prev) => (prev.includes(card.id) ? prev : [...prev, card.id]));
+    }
     if (selectedQuizId === card.id) setSelectedQuizId("");
     if (previewQuizId === card.id) {
       setPreviewQuizId(null);
@@ -323,6 +398,8 @@ export default function BankSoalView({
           </button>
         </div>
       </div>
+
+      {quizError && <div className="alert error" role="alert">{quizError}</div>}
 
       <div className="dolan-controls">
         <div className="dolan-search">
@@ -486,11 +563,11 @@ export default function BankSoalView({
 
               <div className="dolan-row-2">
                 <label>
-                  Kode Badge
+                  {apiMode ? "Bab (Opsional)" : "Kode Badge"}
                   <input
                     type="text"
-                    maxLength={4}
-                    placeholder="Contoh: B4"
+                    maxLength={apiMode ? 60 : 4}
+                    placeholder={apiMode ? "Contoh: Bab 1" : "Contoh: B4"}
                     value={formCode}
                     onChange={(e) => setFormCode(e.target.value)}
                   />
@@ -501,9 +578,13 @@ export default function BankSoalView({
                     value={formSubject}
                     onChange={(e) => setFormSubject(e.target.value)}
                   >
-                    <option value="Matematika">Matematika</option>
-                    <option value="Biologi">Biologi</option>
-                    <option value="Sejarah">Sejarah</option>
+                    {[...new Set([
+                      ...SUBJECT_CHOICES,
+                      ...(defaultSubject ? [defaultSubject] : []),
+                      ...(formSubject ? [formSubject] : []),
+                    ])].map((subj) => (
+                      <option key={subj} value={subj}>{subj}</option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -550,8 +631,8 @@ export default function BankSoalView({
                 >
                   Batal
                 </button>
-                <button type="submit" className="dolan-btn-primary">
-                  Simpan
+                <button type="submit" className="dolan-btn-primary" disabled={isSavingQuiz}>
+                  {isSavingQuiz ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>

@@ -70,11 +70,11 @@ function generateJoinCode() {
 const TEAM_NAMES = { A: "Komering", B: "Ogan", C: "Lematang", D: "Musirawas" };
 const TEAM_CODES = Object.fromEntries(Object.entries(TEAM_NAMES).map(([code, name]) => [name, code]));
 
-function fromApiClass(row, students = []) {
+function fromApiClass(row, students = [], defaultSubject = "Umum") {
   return {
     id: row.id,
     name: row.nama,
-    subject: "Matematika",
+    subject: defaultSubject || "Umum",
     year: row.tahun_ajaran,
     joinCode: row.kode_gabung,
     totalStudentsLabel: `${students.length || row.jumlah_siswa || 0} siswa`,
@@ -90,6 +90,7 @@ function fromApiClass(row, students = []) {
 
 export default function KelasSiswaView({
   defaultClassName = "XI IPA 2",
+  defaultSubject = "Matematika",
   apiMode = false,
   apiClasses = [],
   onClassesChanged,
@@ -143,7 +144,7 @@ export default function KelasSiswaView({
     let active = true;
     Promise.all(apiClasses.map(async (row) => {
       const students = await apiRequest(`/kelas/${row.id}/siswa`);
-      return fromApiClass(row, students);
+      return fromApiClass(row, students, defaultSubject);
     }))
       .then((loaded) => {
         if (!active) return;
@@ -157,7 +158,7 @@ export default function KelasSiswaView({
     return () => {
       active = false;
     };
-  }, [apiMode, apiClasses, defaultClassName]);
+  }, [apiMode, apiClasses, defaultClassName, defaultSubject]);
 
   const activeClass = useMemo(
     () => classes.find((c) => c.id === activeClassId) || classes[0],
@@ -166,7 +167,7 @@ export default function KelasSiswaView({
 
   const openAddClass = () => {
     setClassNameInput("");
-    setClassSubjectInput("Matematika");
+    setClassSubjectInput(defaultSubject || "Umum");
     setClassCodeInput(generateJoinCode());
     setModalMode("add-class");
   };
@@ -196,7 +197,7 @@ export default function KelasSiswaView({
           },
         });
         setClasses((prev) => prev.map((cls) =>
-          cls.id === activeClass.id ? fromApiClass(saved, cls.students) : cls
+          cls.id === activeClass.id ? fromApiClass(saved, cls.students, defaultSubject) : cls
         ));
         onClassesChanged?.([saved]);
       } else {
@@ -223,7 +224,7 @@ export default function KelasSiswaView({
             kodeGabung: classCodeInput.trim().toUpperCase() || undefined,
           },
         });
-        const created = fromApiClass(saved);
+        const created = fromApiClass(saved, [], defaultSubject);
         setClasses((prev) => [created, ...prev]);
         setActiveClassId(created.id);
         onClassesChanged?.([saved]);
@@ -506,7 +507,7 @@ export default function KelasSiswaView({
           </div>
         </aside>
 
-        {activeClass && (
+        {activeClass ? (
           <div className="dolan-kls-detail">
             <div className="dolan-kls-detail-head">
               <div>
@@ -620,6 +621,18 @@ export default function KelasSiswaView({
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        ) : (
+          <div className="dolan-kls-detail">
+            <div className="dolan-kls-detail-head">
+              <div>
+                <h3>Belum ada kelas</h3>
+                <p>Klik tombol <strong>+ Kelas</strong> di sebelah kiri untuk membuat kelas pertama Anda.</p>
+              </div>
+              <button type="button" className="dolan-kls-btn-primary" onClick={openAddClass}>
+                + Buat kelas pertama
+              </button>
             </div>
           </div>
         )}

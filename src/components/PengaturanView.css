@@ -446,6 +446,18 @@
 }
 
 @media (max-width: 640px) {
+  .dolan-set-wrap {
+    padding: 14px 12px 24px;
+  }
+
+  .dolan-set-title {
+    font-size: 22px;
+  }
+
+  .dolan-set-card {
+    padding: 16px 14px;
+  }
+
   .dolan-set-grid-2 {
     grid-template-columns: 1fr;
   }

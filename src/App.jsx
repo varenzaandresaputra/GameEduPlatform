@@ -9,6 +9,7 @@ import LaporanView from "./components/LaporanView";
 import PengaturanView from "./components/PengaturanView";
 import TambahSoalForm from "./components/TambahSoalForm";
 import SmartboardView from "./components/SmartboardView";
+import SmartboardStandaloneView from "./components/SmartboardStandaloneView";
 import StudentGameView from "./components/StudentGameView";
 import RoleSelectionView from "./components/RoleSelectionView";
 import TerritoryGridView from "./components/TerritoryGridView";
@@ -24,6 +25,7 @@ import {
   isApiConfigured,
   loadTeacherWorkspace,
   loginGuru,
+  registerGuru,
   saveApiToken,
   toApiQuestion,
   toFrontendQuestion,
@@ -48,14 +50,23 @@ function getSavedProfile() {
 }
 
 export default function App() {
-  const isStudentRoute = new URLSearchParams(window.location.search).get("mode") === "siswa";
+  const modeParam = new URLSearchParams(window.location.search).get("mode");
   const [loginRole, setLoginRole] = useState(() => (
-    isStudentRoute ? "siswa" : getSavedProfile() ? "guru" : null
+    modeParam === "siswa"
+      ? "siswa"
+      : modeParam === "smartboard"
+        ? "smartboard"
+        : getSavedProfile()
+          ? "guru"
+          : null
   ));
 
   if (!loginRole) return <RoleSelectionView onSelectRole={setLoginRole} />;
   if (loginRole === "siswa") {
     return <StudentGameView onBackToRoleSelection={() => setLoginRole(null)} />;
+  }
+  if (loginRole === "smartboard") {
+    return <SmartboardStandaloneView onBackToRoleSelection={() => setLoginRole(null)} />;
   }
   return <TeacherApp onBackToRoleSelection={() => setLoginRole(null)} />;
 }
@@ -63,6 +74,7 @@ export default function App() {
 function TeacherApp({ onBackToRoleSelection }) {
   const [currentUser, setCurrentUser] = useState(getSavedProfile);
   const [activeMenu, setActiveMenu] = useState("dashboard");
+  const [sesiBuilderRequest, setSesiBuilderRequest] = useState(null);
   const [sessions] = useState(initialSessions);
   const [apiClasses, setApiClasses] = useState([]);
   const [apiQuizzes, setApiQuizzes] = useState([]);
@@ -71,6 +83,7 @@ function TeacherApp({ onBackToRoleSelection }) {
   );
   const [activeApiSession, setActiveApiSession] = useState(null);
   const [questions, setQuestions] = useState(() => {
+    if (API_MODE) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       return saved ? JSON.parse(saved) : initialQuestions;
@@ -80,9 +93,16 @@ function TeacherApp({ onBackToRoleSelection }) {
   });
   const [notice, setNotice] = useState("");
 
+  const resolvedClassName = API_MODE
+    ? (apiClasses.find((item) => item.nama === currentUser?.className)?.nama
+      || apiClasses[0]?.nama
+      || "Belum ada kelas")
+    : (currentUser?.className || "XII MIPA 1");
   const activeClass = {
-    name: currentUser?.className || "XII MIPA 1",
-    students: apiClasses.find((item) => item.nama === currentUser?.className)?.jumlah_siswa || 30,
+    name: resolvedClassName,
+    students: API_MODE
+      ? (apiClasses.find((item) => item.nama === resolvedClassName)?.jumlah_siswa || 0)
+      : (apiClasses.find((item) => item.nama === currentUser?.className)?.jumlah_siswa || 30),
   };
 
   useEffect(() => {
@@ -130,6 +150,27 @@ function TeacherApp({ onBackToRoleSelection }) {
     }, 3000);
   };
 
+  const applySignedInTeacher = (result, rememberSession) => {
+    saveApiToken(result.token, rememberSession);
+    const signedInProfile = {
+      id: result.guru.id,
+      name: result.guru.nama,
+      email: result.guru.email,
+      subject: result.guru.mapel || "",
+      school: result.guru.sekolah || "",
+      role: result.guru.mapel ? `Guru ${result.guru.mapel}` : "Pendidik / Tutor",
+      className: "",
+    };
+    setCurrentUser(signedInProfile);
+    if (rememberSession) {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(signedInProfile));
+    } else {
+      localStorage.removeItem(PROFILE_KEY);
+    }
+    setActiveMenu("dashboard");
+    showNotice(`Selamat datang, ${signedInProfile.name}.`);
+  };
+
   const handleLoginSuccess = async (profile) => {
     if (API_MODE) {
       setApiLoading(true);
@@ -140,27 +181,30 @@ function TeacherApp({ onBackToRoleSelection }) {
         setApiLoading(false);
         throw error;
       }
-      saveApiToken(result.token, profile.rememberSession);
-      const signedInProfile = {
-        id: result.guru.id,
-        name: result.guru.nama,
-        email: result.guru.email,
-        role: "Pendidik / Tutor",
-        className: "XII MIPA 1",
-      };
-      setCurrentUser(signedInProfile);
-      if (profile.rememberSession) {
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(signedInProfile));
-      } else {
-        localStorage.removeItem(PROFILE_KEY);
-      }
-      setActiveMenu("dashboard");
-      showNotice(`Selamat datang, ${signedInProfile.name}.`);
+      applySignedInTeacher(result, profile.rememberSession);
       return;
     }
     setCurrentUser(profile);
     setActiveMenu("dashboard");
     showNotice(`Selamat datang, ${profile.name} (${profile.role}).`);
+  };
+
+  const handleRegisterSuccess = async (profile) => {
+    setApiLoading(true);
+    let result;
+    try {
+      result = await registerGuru({
+        nama: profile.name,
+        email: profile.email,
+        password: profile.password,
+        mapel: profile.subject,
+        sekolah: profile.school,
+      });
+    } catch (error) {
+      setApiLoading(false);
+      throw error;
+    }
+    applySignedInTeacher(result, profile.rememberSession);
   };
 
   const handleLogout = () => {
@@ -169,6 +213,8 @@ function TeacherApp({ onBackToRoleSelection }) {
       localStorage.removeItem(PROFILE_KEY);
       setApiClasses([]);
       setApiQuizzes([]);
+      setQuestions([]);
+      setActiveApiSession(null);
     }
     setCurrentUser(null);
     setActiveMenu("dashboard");
@@ -176,16 +222,26 @@ function TeacherApp({ onBackToRoleSelection }) {
 
   const handleAddQuestion = async (newQuestion) => {
     if (API_MODE) {
-      if (!apiQuizzes.length) throw new Error("Buat kuis terlebih dahulu sebelum menambahkan soal.");
-      const bab = newQuestion.chapter.toLowerCase();
-      const quiz = apiQuizzes.find((item) =>
-        [item.bab, item.judul].some((value) => value && bab.includes(value.toLowerCase()))
-      ) || apiQuizzes[0];
+      if (!apiQuizzes.length) throw new Error("Buat kuis terlebih dahulu di Bank soal sebelum menambahkan soal.");
+      const bab = (newQuestion.chapter || "").toLowerCase();
+      const quiz = (newQuestion.kuisId
+        ? apiQuizzes.find((item) => Number(item.id) === Number(newQuestion.kuisId))
+        : null)
+        || apiQuizzes.find((item) =>
+          [item.bab, item.judul].some((value) => value && bab.includes(value.toLowerCase()))
+        )
+        || apiQuizzes[0];
       const created = await apiRequest("/soal", {
         method: "POST",
         body: toApiQuestion(newQuestion, quiz.id),
       });
-      setQuestions((prev) => [toFrontendQuestion(created, quiz), ...prev]);
+      const frontendQuestion = toFrontendQuestion(created, quiz);
+      setQuestions((prev) => [frontendQuestion, ...prev]);
+      setApiQuizzes((prev) => prev.map((item) => (
+        Number(item.id) === Number(quiz.id)
+          ? { ...item, soal: [...(item.soal || []), created] }
+          : item
+      )));
       setActiveMenu("bank-soal");
       showNotice("Soal baru berhasil disimpan ke database GameEdu.");
       return;
@@ -193,6 +249,45 @@ function TeacherApp({ onBackToRoleSelection }) {
     setQuestions((prev) => [newQuestion, ...prev]);
     setActiveMenu("bank-soal");
     showNotice("Soal baru berhasil ditambahkan ke Bank soal.");
+  };
+
+  const handleSaveQuiz = async (quizInput) => {
+    const isEdit = Boolean(quizInput.id);
+    const saved = await apiRequest(isEdit ? `/kuis/${quizInput.id}` : "/kuis", {
+      method: isEdit ? "PUT" : "POST",
+      body: {
+        judul: quizInput.judul,
+        mapel: quizInput.mapel,
+        bab: quizInput.bab,
+        kelasSasaran: quizInput.kelasSasaran,
+        status: quizInput.status,
+      },
+    });
+    setApiQuizzes((prev) => {
+      const exists = prev.some((item) => Number(item.id) === Number(saved.id));
+      if (exists) return prev.map((item) => (Number(item.id) === Number(saved.id) ? saved : item));
+      return [saved, ...prev];
+    });
+    if (isEdit) {
+      setQuestions((prev) => prev.map((question) => (
+        Number(question.kuisId) === Number(saved.id)
+          ? {
+              ...question,
+              subject: saved.mapel,
+              chapter: [saved.bab, saved.judul].filter(Boolean).join(" "),
+            }
+          : question
+      )));
+    }
+    showNotice(isEdit ? "Kuis berhasil diperbarui." : "Kuis baru berhasil dibuat.");
+    return saved;
+  };
+
+  const handleDeleteQuiz = async (quizId) => {
+    await apiRequest(`/kuis/${quizId}`, { method: "DELETE" });
+    setApiQuizzes((prev) => prev.filter((item) => Number(item.id) !== Number(quizId)));
+    setQuestions((prev) => prev.filter((item) => Number(item.kuisId) !== Number(quizId)));
+    showNotice("Kuis dihapus dari Bank soal.");
   };
 
   const handleDeleteQuestion = async (id) => {
@@ -229,11 +324,14 @@ function TeacherApp({ onBackToRoleSelection }) {
     return {
       ...saved,
       id: saved.id,
-      title: saved.nama,
-      chapter: quiz.judul,
-      grade: kelas.nama,
+      kuis_id: saved.kuis_id ?? quiz.id,
+      kelas_id: saved.kelas_id ?? kelas.id,
+      judul_kuis: saved.judul_kuis || quiz.judul,
+      nama_kelas: saved.nama_kelas || kelas.nama,
+      nama: saved.nama,
+      kode_room: saved.kode_room,
       kodeRoom: saved.kode_room,
-      template: session.template,
+      template: saved.template || body.template,
     };
   };
 
@@ -273,6 +371,7 @@ function TeacherApp({ onBackToRoleSelection }) {
       <AuthView
         defaultClassName={activeClass.name}
         onLoginSuccess={handleLoginSuccess}
+        onRegisterSuccess={handleRegisterSuccess}
         apiMode={API_MODE}
         onBackToRoleSelection={onBackToRoleSelection}
       />
@@ -318,12 +417,23 @@ function TeacherApp({ onBackToRoleSelection }) {
 
         {activeMenu === "dashboard" && (
           <DashboardView
+            currentUser={currentUser}
+            apiMode={API_MODE}
             questions={questions}
             questionsCount={questions.length}
             hotsPercent={hotsPercent}
             onGoBankSoal={() => setActiveMenu("bank-soal")}
             onGoTambahSoal={() => setActiveMenu("tambah-soal")}
-            onOpenMode={(modeMenu) => setActiveMenu(modeMenu)}
+            onOpenMode={(modeMenu) => {
+              if (modeMenu.startsWith("sesi-game:")) {
+                const tpl = modeMenu.split(":")[1];
+                setSesiBuilderRequest({ template: tpl, key: Date.now() });
+                setActiveMenu("sesi-game");
+                return;
+              }
+              setSesiBuilderRequest(null);
+              setActiveMenu(modeMenu);
+            }}
           />
         )}
 
@@ -334,11 +444,19 @@ function TeacherApp({ onBackToRoleSelection }) {
             onDeleteQuestion={handleDeleteQuestion}
             onResetDefault={API_MODE ? undefined : handleResetDefault}
             apiMode={API_MODE}
+            apiQuizzes={apiQuizzes}
+            defaultSubject={currentUser?.subject || "Matematika"}
+            onSaveQuiz={handleSaveQuiz}
+            onDeleteQuiz={handleDeleteQuiz}
           />
         )}
 
         {activeMenu === "tambah-soal" && (
           <TambahSoalForm
+            apiMode={API_MODE}
+            apiQuizzes={apiQuizzes}
+            defaultSubject={currentUser?.subject || "Matematika"}
+            onGoBankSoal={() => setActiveMenu("bank-soal")}
             onAddQuestion={handleAddQuestion}
             onCancel={() => setActiveMenu("bank-soal")}
           />
@@ -347,6 +465,7 @@ function TeacherApp({ onBackToRoleSelection }) {
         {activeMenu === "sesi-game" && (
           <SesiGameView
             defaultGrade={activeClass.name}
+            initialBuilderRequest={sesiBuilderRequest}
             onOpenSmartboard={handleOpenSmartboard}
             onBackToBankSoal={() => setActiveMenu("bank-soal")}
             apiMode={API_MODE}
@@ -359,6 +478,7 @@ function TeacherApp({ onBackToRoleSelection }) {
         {activeMenu === "kelas-siswa" && (
           <KelasSiswaView
             defaultClassName={activeClass.name}
+            defaultSubject={currentUser?.subject || "Matematika"}
             apiMode={API_MODE}
             apiClasses={apiClasses}
             onClassesChanged={handleApiClassesChanged}
@@ -375,11 +495,28 @@ function TeacherApp({ onBackToRoleSelection }) {
 
         {activeMenu === "pengaturan" && (
           <PengaturanView
+            key={currentUser?.email || currentUser?.id || "local"}
             currentUser={currentUser}
+            apiMode={API_MODE}
+            onLogout={handleLogout}
             onUpdateProfile={(updated) => {
-              setCurrentUser((prev) =>
-                prev ? { ...prev, name: updated.name, email: updated.email } : prev
-              );
+              setCurrentUser((prev) => {
+                if (!prev) return prev;
+                const nextProfile = {
+                  ...prev,
+                  name: updated.name,
+                  email: updated.email,
+                  subject: updated.subject ?? prev.subject,
+                  school: updated.school ?? prev.school,
+                  role: (updated.subject ?? prev.subject)
+                    ? `Guru ${updated.subject ?? prev.subject}`
+                    : prev.role,
+                };
+                if (API_MODE && localStorage.getItem(PROFILE_KEY)) {
+                  localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+                }
+                return nextProfile;
+              });
               showNotice("Profil guru berhasil disimpan.");
             }}
           />
@@ -387,6 +524,7 @@ function TeacherApp({ onBackToRoleSelection }) {
 
         {activeMenu === "smartboard" && (
           <SmartboardView
+            key={activeApiSession?.id || "demo"}
             currentUser={currentUser}
             sessions={sessions}
             history={sessionHistory}

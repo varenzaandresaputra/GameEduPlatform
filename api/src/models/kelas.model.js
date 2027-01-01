@@ -1,20 +1,20 @@
-import { query } from "../config/db.js";
+import { execute, query } from "../config/db.js";
 
 export const listKelas = (guruId) =>
   query(
-    `SELECT k.*, COUNT(s.id) AS jumlah_siswa FROM kelas k
+    `SELECT k.*, COUNT(s.id)::int AS jumlah_siswa FROM kelas k
      LEFT JOIN siswa s ON s.kelas_id = k.id
-     WHERE k.guru_id = ? GROUP BY k.id ORDER BY k.nama`,
+     WHERE k.guru_id = $1 GROUP BY k.id ORDER BY k.nama`,
     [guruId],
   );
 
 export const createKelas = async (guruId, body) => {
   const kodeGabung = body.kodeGabung || `GME-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-  const result = await query(
-    "INSERT INTO kelas (guru_id, nama, tahun_ajaran, kode_gabung) VALUES (?, ?, ?, ?)",
+  const rows = await query(
+    "INSERT INTO kelas (guru_id, nama, tahun_ajaran, kode_gabung) VALUES ($1, $2, $3, $4) RETURNING *",
     [guruId, body.nama, body.tahunAjaran, kodeGabung],
   );
-  return query("SELECT * FROM kelas WHERE id = ?", [result.insertId]).then((rows) => rows[0]);
+  return rows[0];
 };
 
 export const updateKelas = async (guruId, id, body) => {
@@ -23,34 +23,36 @@ export const updateKelas = async (guruId, id, body) => {
   if (!fields.length) return null;
   const values = fields.map((key) => body[key]);
   values.push(id, guruId);
-  await query(
-    `UPDATE kelas SET ${fields.map((key) => `${columns[key]} = ?`).join(", ")} WHERE id = ? AND guru_id = ?`,
+  const rows = await query(
+    `UPDATE kelas SET ${fields.map((key, index) => `${columns[key]} = $${index + 1}`).join(", ")}
+     WHERE id = $${fields.length + 1} AND guru_id = $${fields.length + 2}
+     RETURNING *`,
     values,
   );
-  return query("SELECT * FROM kelas WHERE id = ? AND guru_id = ?", [id, guruId]).then((rows) => rows[0]);
+  return rows[0];
 };
 
 export const deleteKelas = (guruId, id) =>
-  query("DELETE FROM kelas WHERE id = ? AND guru_id = ?", [id, guruId]).then((result) => result.affectedRows > 0);
+  execute("DELETE FROM kelas WHERE id = $1 AND guru_id = $2", [id, guruId])
+    .then((result) => result.rowCount > 0);
 
 export const listSiswa = (guruId, kelasId) =>
   query(
     `SELECT sw.id, sw.kelas_id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir
-     FROM siswa sw JOIN kelas k ON k.id = sw.kelas_id WHERE k.guru_id = ? AND k.id = ? ORDER BY sw.nama`,
+     FROM siswa sw JOIN kelas k ON k.id = sw.kelas_id WHERE k.guru_id = $1 AND k.id = $2 ORDER BY sw.nama`,
     [guruId, kelasId],
   );
 
 export const createSiswa = async (guruId, kelasId, body) => {
-  const [kelas] = await query("SELECT id FROM kelas WHERE id = ? AND guru_id = ?", [kelasId, guruId]);
-  if (!kelas) return null;
-  const result = await query(
-    "INSERT INTO siswa (kelas_id, nama, nis, tim_default) VALUES (?, ?, ?, ?)",
+  const kelas = await query("SELECT id FROM kelas WHERE id = $1 AND guru_id = $2", [kelasId, guruId]);
+  if (!kelas.length) return null;
+  const rows = await query(
+    `INSERT INTO siswa (kelas_id, nama, nis, tim_default)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, kelas_id, nama, nis, tim_default, login_terakhir`,
     [kelasId, body.nama, body.nis, body.timDefault || "A"],
   );
-  return query(
-    "SELECT id, kelas_id, nama, nis, tim_default, login_terakhir FROM siswa WHERE id = ?",
-    [result.insertId],
-  ).then((rows) => rows[0]);
+  return rows[0];
 };
 
 export const updateSiswa = async (guruId, kelasId, siswaId, body) => {
@@ -59,31 +61,28 @@ export const updateSiswa = async (guruId, kelasId, siswaId, body) => {
   if (!fields.length) return null;
   const values = fields.map((key) => body[key]);
   values.push(siswaId, kelasId, guruId);
-  await query(
-    `UPDATE siswa sw JOIN kelas k ON k.id = sw.kelas_id
-     SET ${fields.map((key) => `sw.${columns[key]} = ?`).join(", ")}
-     WHERE sw.id = ? AND sw.kelas_id = ? AND k.guru_id = ?`,
+  const rows = await query(
+    `UPDATE siswa sw
+     SET ${fields.map((key, index) => `${columns[key]} = $${index + 1}`).join(", ")}
+     FROM kelas k
+     WHERE sw.kelas_id = k.id AND sw.id = $${fields.length + 1} AND sw.kelas_id = $${fields.length + 2} AND k.guru_id = $${fields.length + 3}
+     RETURNING sw.id, sw.kelas_id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir`,
     values,
   );
-  return query(
-    `SELECT sw.id, sw.kelas_id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir
-     FROM siswa sw JOIN kelas k ON k.id = sw.kelas_id
-     WHERE sw.id = ? AND sw.kelas_id = ? AND k.guru_id = ?`,
-    [siswaId, kelasId, guruId],
-  ).then((rows) => rows[0]);
+  return rows[0];
 };
 
 export const deleteSiswa = (guruId, kelasId, siswaId) =>
-  query(
-    `DELETE sw FROM siswa sw JOIN kelas k ON k.id = sw.kelas_id
-     WHERE sw.id = ? AND sw.kelas_id = ? AND k.guru_id = ?`,
+  execute(
+    `DELETE FROM siswa sw USING kelas k
+     WHERE sw.kelas_id = k.id AND sw.id = $1 AND sw.kelas_id = $2 AND k.guru_id = $3`,
     [siswaId, kelasId, guruId],
-  ).then((result) => result.affectedRows > 0);
+  ).then((result) => result.rowCount > 0);
 
 export const getSiswa = (guruId, siswaId) =>
   query(
     `SELECT sw.id, sw.kelas_id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir
      FROM siswa sw JOIN kelas k ON k.id = sw.kelas_id
-     WHERE sw.id = ? AND k.guru_id = ?`,
+     WHERE sw.id = $1 AND k.guru_id = $2`,
     [siswaId, guruId],
   ).then((rows) => rows[0]);

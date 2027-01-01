@@ -4,8 +4,9 @@
   place-items: center;
   padding: 24px 16px;
   background:
-    radial-gradient(circle at 15% 15%, rgba(14, 165, 233, 0.1), transparent 32%),
-    #f4f7fe;
+    radial-gradient(circle at 12% 14%, rgba(37, 99, 235, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 82%, rgba(16, 185, 129, 0.14), transparent 34%),
+    linear-gradient(155deg, #eff6ff 0%, #f5f3ff 50%, #ecfeff 100%);
 }
 
 .role-select-card {
@@ -86,9 +87,14 @@
 }
 
 .role-select-option:hover {
-  transform: translateY(-1px);
-  border-color: #93c5fd;
-  background: #f8fbff;
+  transform: translateY(-2px);
+  border-color: #60a5fa;
+  background: linear-gradient(135deg, #f8fbff 0%, #eef2ff 100%);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.12);
+}
+
+.role-select-option:active {
+  transform: translateY(1px) scale(0.985);
 }
 
 .role-select-option:focus-visible {
@@ -111,6 +117,12 @@
 .role-select-icon.student {
   background: #dcfce7;
   color: #15803d;
+}
+
+.role-select-icon.smartboard {
+  background: #ffedd5;
+  color: #c2410c;
+  font-size: 15px;
 }
 
 .role-select-option strong,

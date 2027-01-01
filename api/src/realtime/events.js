@@ -1,4 +1,5 @@
 export const EVENTS = Object.freeze({
+  ROOM_OPEN: "room:open",
   ROOM_JOIN: "room:join",
   ROOM_PLAYER_JOINED: "room:player-joined",
   GAME_START: "game:start",

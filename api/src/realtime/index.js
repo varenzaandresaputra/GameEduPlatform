@@ -101,11 +101,11 @@ export function attachRealtime(io, {
     const question = questions[index];
     if (!question) return;
     const keyRows = await databaseQuery(
-      "SELECT huruf FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1",
+      "SELECT huruf FROM opsi WHERE soal_id = $1 AND is_kunci = TRUE LIMIT 1",
       [question.soalId],
     );
     const explanationRows = await databaseQuery(
-      "SELECT pembahasan FROM soal WHERE id = ?",
+      "SELECT pembahasan FROM soal WHERE id = $1",
       [question.soalId],
     );
     const revealed = {
@@ -229,6 +229,73 @@ export function attachRealtime(io, {
   });
 
   io.on("connection", (socket) => {
+    socket.on(EVENTS.ROOM_OPEN, async (payload = {}, ack) => {
+      try {
+        if (!["guru", "smartboard"].includes(socket.user.role)) {
+          return sendError(socket, ack, 403, "Hanya guru atau smartboard dapat membuka ruang sesi");
+        }
+        const session = await realtime.getSessionById(Number(payload.sesiId));
+        if (!session || !authorizedHost(socket, session)) {
+          return sendError(socket, ack, 404, "Sesi tidak ditemukan atau bukan milik guru ini");
+        }
+        const lobby = await realtime.openSessionLobby(session.id, session.guru_id);
+        if (lobby.error) return sendError(socket, ack, lobby.status, lobby.error);
+
+        const room = lobby.session.kode_room;
+        socket.join(room);
+
+        const attemptId = currentAttemptId.get(room);
+        const isRunning = lobby.session.status === "berlangsung"
+          && sessionQuestions.has(room)
+          && Boolean(attemptId);
+
+        if (isRunning) {
+          const questions = sessionQuestions.get(room);
+          const index = currentQuestion.get(room) || 0;
+          socket.emit(EVENTS.GAME_START, envelope({
+            sesiId: session.id,
+            kodeRoom: room,
+            template: lobby.session.template,
+            percobaanId: attemptId,
+            percobaanKe: currentAttemptNumber.get(room),
+          }, "Sesi sedang berlangsung"));
+          if (lobby.session.template === "rebut_sawah") {
+            socket.emit(EVENTS.SAWAH_UPDATE, envelope(await realtime.getTerritoryBoard(attemptId)));
+          }
+          if (questions[index]) {
+            const item = questions[index];
+            socket.emit(EVENTS.QUESTION_SHOW, envelope({
+              sesiId: session.id,
+              percobaanId: attemptId,
+              percobaanKe: currentAttemptNumber.get(room),
+              nomor: index + 1,
+              total: questions.length,
+              soalId: item.soalId,
+              teks: item.teks,
+              opsi: item.opsi,
+              durasiDetik: item.durasiDetik,
+              durasiSisaDetik: remainingSeconds(item, questionStartedAt.get(room)),
+            }));
+          }
+          socket.emit(EVENTS.LEADERBOARD_UPDATE, envelope(await realtime.getLeaderboard(attemptId)));
+        }
+
+        if (typeof ack === "function") {
+          ack(envelope({
+            sesiId: session.id,
+            kodeRoom: room,
+            template: lobby.session.template,
+            status: lobby.session.status,
+            isRunning,
+            totalSoal: lobby.totalSoal,
+            peserta: lobby.peserta,
+          }, isRunning ? "Sesi sedang berlangsung" : "Ruang tunggu siap"));
+        }
+      } catch (error) {
+        sendError(socket, ack, 400, error.message || "Tidak dapat membuka ruang sesi");
+      }
+    });
+
     socket.on(EVENTS.ROOM_JOIN, async (payload = {}, ack) => {
       try {
         if (socket.user.role !== "siswa") return sendError(socket, ack, 403, "Hanya siswa dapat bergabung sebagai peserta");
@@ -243,7 +310,13 @@ export function attachRealtime(io, {
         const participant = await realtime.joinSession(Number(socket.user.sub), kodeRoom);
         if (!participant) return sendError(socket, ack, 404, "Sesi tidak ditemukan untuk kelas siswa");
         socket.join(kodeRoom);
-        const member = { siswaId: Number(socket.user.sub), nama: participant.nama_siswa, tim: participant.tim };
+        const member = {
+          siswaId: Number(socket.user.sub),
+          nama: participant.nama_siswa,
+          tim: participant.tim,
+          sesiId: participant.id,
+          template: participant.template,
+        };
         socket.to(kodeRoom).emit(EVENTS.ROOM_PLAYER_JOINED, envelope(member, "Siswa bergabung"));
         if (participant.template === "rebut_sawah") {
           if (participant.percobaan_id) {
@@ -343,6 +416,7 @@ export function attachRealtime(io, {
         io.to(room).emit(EVENTS.GAME_START, envelope({
           sesiId: session.id,
           kodeRoom: room,
+          template: started.session.template,
           percobaanId: attemptId,
           percobaanKe: started.attempt.nomor,
         }));

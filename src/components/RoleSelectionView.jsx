@@ -30,7 +30,15 @@ export default function RoleSelectionView({ onSelectRole }) {
             <span className="role-select-icon student" aria-hidden="true">S</span>
             <span>
               <strong>Masuk sebagai Siswa</strong>
-              <small>Gunakan kode kelas dan NIS untuk bermain.</small>
+              <small>Gunakan kode kelas dan NIS untuk bermain dari HP.</small>
+            </span>
+            <span className="role-select-arrow" aria-hidden="true">→</span>
+          </button>
+          <button type="button" className="role-select-option" onClick={() => onSelectRole("smartboard")}>
+            <span className="role-select-icon smartboard" aria-hidden="true">SB</span>
+            <span>
+              <strong>Buka sebagai Smartboard</strong>
+              <small>Pasangkan layar kelas dengan kode 6 digit tanpa login password guru.</small>
             </span>
             <span className="role-select-arrow" aria-hidden="true">→</span>
           </button>

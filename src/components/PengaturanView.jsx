@@ -1,7 +1,30 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  createGuruAccount,
+  createPairingSmartboard,
+  deletePairingSmartboard,
+  getAppShareUrl,
+  listGuru,
+  listPairingSmartboards,
+  updatePasswordGuru,
+  updateProfilGuru,
+} from "../services/api";
 import "./PengaturanView.css";
 
-const SETTINGS_STORAGE_KEY = "gameedu_pengaturan_lengkap_v1";
+const SUBJECT_OPTIONS = [
+  "Matematika",
+  "Biologi",
+  "Fisika",
+  "Kimia",
+  "Sejarah",
+  "Bahasa Indonesia",
+  "Bahasa Inggris",
+  "Informatika",
+];
+
+function getStorageKey(email) {
+  return `gameedu_pengaturan_v2_${email || "local"}`;
+}
 
 function getInitials(name = "") {
   const parts = name
@@ -44,17 +67,26 @@ const INITIAL_SETTINGS = {
   autoPurgeYearly: true,
 };
 
-export default function PengaturanView({ currentUser, onUpdateProfile }) {
-  const [settings, setSettings] = useState(() => {
+export default function PengaturanView({
+  currentUser,
+  apiMode = false,
+  onLogout,
+  onUpdateProfile,
+}) {
+  const storageKey = getStorageKey(currentUser?.email);
+
+  const loadSettingsForUser = () => {
     try {
-      const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
           ...INITIAL_SETTINGS,
           ...parsed,
-          name: parsed.name || currentUser?.name || INITIAL_SETTINGS.name,
-          email: parsed.email || currentUser?.email || INITIAL_SETTINGS.email,
+          name: currentUser?.name || parsed.name || INITIAL_SETTINGS.name,
+          email: currentUser?.email || parsed.email || INITIAL_SETTINGS.email,
+          subject: currentUser?.subject || parsed.subject || INITIAL_SETTINGS.subject,
+          school: currentUser?.school || parsed.school || INITIAL_SETTINGS.school,
           smartboards: Array.isArray(parsed.smartboards)
             ? parsed.smartboards
             : INITIAL_SETTINGS.smartboards,
@@ -68,24 +100,78 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
       ...INITIAL_SETTINGS,
       name: currentUser?.name || INITIAL_SETTINGS.name,
       email: currentUser?.email || INITIAL_SETTINGS.email,
+      subject: currentUser?.subject || INITIAL_SETTINGS.subject,
+      school: currentUser?.school || INITIAL_SETTINGS.school,
     };
-  });
+  };
+
+  const [settings, setSettings] = useState(loadSettingsForUser);
 
   const [notice, setNotice] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [newBoardName, setNewBoardName] = useState("");
+  const [teachers, setTeachers] = useState([]);
+  const [teachersLoading, setTeachersLoading] = useState(() => Boolean(apiMode));
+  const [showAddTeacherModal, setShowAddTeacherModal] = useState(false);
+  const [teacherForm, setTeacherForm] = useState({
+    nama: "",
+    email: "",
+    mapel: "Biologi",
+    customMapel: "",
+    sekolah: currentUser?.school || "",
+    password: "",
+  });
+  const [isSavingTeacher, setIsSavingTeacher] = useState(false);
 
   const photoInputRef = useRef(null);
 
   useEffect(() => {
     try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(storageKey, JSON.stringify(settings));
     } catch {
       // Abaikan jika penyimpanan browser dibatasi
     }
-  }, [settings]);
+  }, [settings, storageKey]);
+
+  useEffect(() => {
+    if (!apiMode) return undefined;
+    let active = true;
+    listGuru()
+      .then((rows) => {
+        if (active) setTeachers(Array.isArray(rows) ? rows : []);
+      })
+      .catch((error) => {
+        if (active) setErrorMsg(error.message || "Daftar guru tidak dapat dimuat.");
+      })
+      .finally(() => {
+        if (active) setTeachersLoading(false);
+      });
+    listPairingSmartboards()
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        setSettings((prev) => ({
+          ...prev,
+          smartboards: rows.map((sb) => ({
+            id: sb.id,
+            title: sb.nama,
+            pairingCode: sb.kode_pairing,
+            statusText: sb.terakhir_aktif
+              ? `Kode pairing: ${sb.kode_pairing} · Terakhir aktif ${new Date(sb.terakhir_aktif).toLocaleString("id-ID")}`
+              : `Kode pairing: ${sb.kode_pairing}`,
+            isLive: Boolean(sb.terakhir_aktif),
+          })),
+        }));
+      })
+      .catch(() => {
+        // Abaikan jika daftar pairing gagal dimuat
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiMode]);
 
   const triggerNotice = (msg) => {
     setNotice(msg);
@@ -105,11 +191,45 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
     e.target.value = "";
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    const cleanedName = settings.name.trim() || "Varenza Andre Saputra";
-    const cleanedEmail = settings.email.trim() || "guru@sekolah.sch.id";
-    const cleanedSchool = settings.school.trim() || "SMA Negeri 1 Belitang";
+    setErrorMsg("");
+    const cleanedName = settings.name.trim() || "Guru GameEdu";
+    const cleanedEmail = settings.email.trim() || "guru@gameedu.id";
+    const cleanedSchool = settings.school.trim();
+
+    if (apiMode) {
+      try {
+        const updated = await updateProfilGuru({
+          nama: cleanedName,
+          email: cleanedEmail,
+          mapel: settings.subject,
+          sekolah: cleanedSchool,
+        });
+        setSettings((prev) => ({
+          ...prev,
+          name: updated.nama,
+          email: updated.email,
+          subject: updated.mapel || prev.subject,
+          school: updated.sekolah || "",
+        }));
+        setTeachers((prev) =>
+          prev.map((item) => (Number(item.id) === Number(updated.id) ? { ...item, ...updated } : item)),
+        );
+        triggerNotice("Profil guru berhasil disimpan ke database.");
+        if (typeof onUpdateProfile === "function") {
+          onUpdateProfile({
+            name: updated.nama,
+            email: updated.email,
+            subject: updated.mapel || settings.subject,
+            school: updated.sekolah || "",
+          });
+        }
+      } catch (error) {
+        setErrorMsg(error.message || "Profil guru gagal disimpan.");
+      }
+      return;
+    }
 
     setSettings((prev) => ({
       ...prev,
@@ -129,7 +249,16 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
     }
   };
 
-  const handleDisconnectSmartboard = (id) => {
+  const handleDisconnectSmartboard = async (id) => {
+    if (apiMode && typeof id === "number") {
+      setErrorMsg("");
+      try {
+        await deletePairingSmartboard(id);
+      } catch (error) {
+        setErrorMsg(error.message || "Smartboard gagal diputuskan.");
+        return;
+      }
+    }
     setSettings((prev) => ({
       ...prev,
       smartboards: prev.smartboards.filter((sb) => sb.id !== id),
@@ -137,10 +266,34 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
     triggerNotice("Smartboard terputus dari daftar perangkat.");
   };
 
-  const handleConnectSmartboard = (e) => {
+  const handleConnectSmartboard = async (e) => {
     e.preventDefault();
     const cleanTitle = newBoardName.trim();
     if (!cleanTitle) return;
+    setErrorMsg("");
+
+    if (apiMode) {
+      try {
+        const created = await createPairingSmartboard(cleanTitle);
+        const added = {
+          id: created.id,
+          title: created.nama,
+          pairingCode: created.kode_pairing,
+          statusText: `Kode pairing: ${created.kode_pairing} · Masukkan di mode Smartboard`,
+          isLive: true,
+        };
+        setSettings((prev) => ({
+          ...prev,
+          smartboards: [added, ...prev.smartboards],
+        }));
+        setNewBoardName("");
+        setShowConnectModal(false);
+        triggerNotice(`Kode pairing ${created.kode_pairing} dibuat untuk ${created.nama}. Buka ?mode=smartboard di layar Smartboard dan masukkan kode ini.`);
+      } catch (error) {
+        setErrorMsg(error.message || "Gagal membuat kode pairing smartboard.");
+      }
+      return;
+    }
 
     const added = {
       id: `sb-${Date.now()}`,
@@ -162,12 +315,64 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
     setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSavePassword = (e) => {
+  const handleSavePassword = async (e) => {
     e.preventDefault();
     if (!newPassword.trim()) return;
+    setErrorMsg("");
+    if (apiMode) {
+      try {
+        await updatePasswordGuru(newPassword);
+      } catch (error) {
+        setErrorMsg(error.message || "Kata sandi gagal diperbarui.");
+        return;
+      }
+    }
     setNewPassword("");
     setShowPasswordModal(false);
     triggerNotice("Kata sandi akun berhasil diperbarui.");
+  };
+
+  const handleAddTeacher = async (e) => {
+    e.preventDefault();
+    setErrorMsg("");
+    const chosenMapel = teacherForm.mapel === "__lainnya__"
+      ? teacherForm.customMapel.trim()
+      : teacherForm.mapel;
+    if (!teacherForm.nama.trim() || !teacherForm.email.trim() || !teacherForm.password.trim()) {
+      setErrorMsg("Nama, email, dan kata sandi guru wajib diisi.");
+      return;
+    }
+    if (!chosenMapel) {
+      setErrorMsg("Mata pelajaran guru wajib diisi.");
+      return;
+    }
+    setIsSavingTeacher(true);
+    try {
+      const created = await createGuruAccount({
+        nama: teacherForm.nama.trim(),
+        email: teacherForm.email.trim().toLowerCase(),
+        password: teacherForm.password,
+        mapel: chosenMapel,
+        sekolah: teacherForm.sekolah.trim(),
+      });
+      setTeachers((prev) => [...prev, created.guru].sort((a, b) => a.nama.localeCompare(b.nama)));
+      setTeacherForm({
+        nama: "",
+        email: "",
+        mapel: "Biologi",
+        customMapel: "",
+        sekolah: currentUser?.school || "",
+        password: "",
+      });
+      setShowAddTeacherModal(false);
+      triggerNotice(
+        `Akun guru ${created.guru.nama} (${created.guru.mapel || "Umum"}) berhasil ditambahkan. Gunakan tombol Keluar jika ingin login dengan akun tersebut.`,
+      );
+    } catch (error) {
+      setErrorMsg(error.message || "Data guru gagal ditambahkan.");
+    } finally {
+      setIsSavingTeacher(false);
+    }
   };
 
   const handleExportClassData = () => {
@@ -203,7 +408,7 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
   const handleResetSettings = () => {
     setSettings(INITIAL_SETTINGS);
     try {
-      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      localStorage.removeItem(storageKey);
     } catch {
       // Abaikan jika penyimpanan browser dibatasi
     }
@@ -224,6 +429,12 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
           <button type="button" onClick={() => setNotice("")}>
             Tutup
           </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="alert error" role="alert" style={{ marginBottom: "14px" }}>
+          {errorMsg}
         </div>
       )}
 
@@ -293,10 +504,12 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
                   setSettings((prev) => ({ ...prev, subject: e.target.value }))
                 }
               >
-                <option value="Matematika">Matematika</option>
-                <option value="Biologi">Biologi</option>
-                <option value="Sejarah">Sejarah</option>
-                <option value="Informatika">Informatika</option>
+                {[...new Set([
+                  ...SUBJECT_OPTIONS,
+                  ...(settings.subject ? [settings.subject] : []),
+                ])].map((subj) => (
+                  <option key={subj} value={subj}>{subj}</option>
+                ))}
               </select>
             </label>
 
@@ -321,6 +534,77 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
         </form>
       </div>
 
+      {/* 1b. Data guru & tambah akun guru berbeda */}
+      {apiMode && (
+        <div className="dolan-set-card">
+          <div className="dolan-set-head-flex">
+            <div>
+              <h3 className="dolan-set-section-title" style={{ marginBottom: "4px" }}>
+                Data akun guru
+              </h3>
+              <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>
+                Setiap guru memiliki bank soal, kelas, siswa, dan sesi game masing-masing yang terpisah.
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {typeof onLogout === "function" && (
+                <button
+                  type="button"
+                  className="dolan-set-btn-photo"
+                  onClick={onLogout}
+                >
+                  Keluar &amp; ganti akun
+                </button>
+              )}
+              <button
+                type="button"
+                className="dolan-set-btn-teal"
+                onClick={() => {
+                  setErrorMsg("");
+                  setShowAddTeacherModal(true);
+                }}
+              >
+                + Tambah guru baru
+              </button>
+            </div>
+          </div>
+
+          <div className="dolan-sb-list" style={{ marginTop: "14px" }}>
+            {teachersLoading ? (
+              <p className="dolan-set-empty-text">Memuat daftar guru...</p>
+            ) : teachers.length === 0 ? (
+              <p className="dolan-set-empty-text">Belum ada data guru terdaftar.</p>
+            ) : (
+              teachers.map((guru) => {
+                const isSelf = Number(guru.id) === Number(currentUser?.id)
+                  || guru.email === currentUser?.email;
+                return (
+                  <div key={guru.id} className="dolan-sb-item">
+                    <span className="dolan-sb-icon" aria-hidden="true">
+                      {getInitials(guru.nama)}
+                    </span>
+                    <div className="dolan-sb-meta">
+                      <strong>
+                        {guru.nama}{" "}
+                        {isSelf && (
+                          <span style={{ fontSize: "11px", color: "#0f766e", marginLeft: "6px" }}>
+                            (Aktif)
+                          </span>
+                        )}
+                      </strong>
+                      <span className="is-idle-text">
+                        {guru.mapel || "Umum"} · {guru.email}
+                        {guru.sekolah ? ` · ${guru.sekolah}` : ""}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 2. Smartboard terhubung */}
       <div className="dolan-set-card">
         <div className="dolan-set-head-flex">
@@ -335,6 +619,12 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
             Hubungkan smartboard
           </button>
         </div>
+
+        {apiMode && (
+          <p style={{ margin: "0 0 12px", fontSize: "12.5px", color: "#475569" }}>
+            Di perangkat Smartboard, buka <strong>{getAppShareUrl("smartboard")}</strong> lalu masukkan kode pairing 6 angka di bawah.
+          </p>
+        )}
 
         <div className="dolan-sb-list">
           {settings.smartboards.length === 0 ? (
@@ -623,6 +913,116 @@ export default function PengaturanView({ currentUser, onUpdateProfile }) {
                 </button>
                 <button type="submit" className="dolan-set-btn-teal">
                   Hubungkan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showAddTeacherModal && (
+        <div
+          className="dolan-set-modal-bg"
+          onClick={() => setShowAddTeacherModal(false)}
+        >
+          <div className="dolan-set-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="dolan-set-modal-head">
+              <h3>Tambah Akun Guru Baru</h3>
+              <button
+                type="button"
+                className="dolan-set-x"
+                onClick={() => setShowAddTeacherModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleAddTeacher} className="dolan-set-modal-form">
+              <label>
+                Nama Lengkap Guru
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Ibu Siti Aminah"
+                  value={teacherForm.nama}
+                  onChange={(e) =>
+                    setTeacherForm((prev) => ({ ...prev, nama: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Email Login Guru
+                <input
+                  type="email"
+                  required
+                  placeholder="Contoh: biologi@gameedu.id"
+                  value={teacherForm.email}
+                  onChange={(e) =>
+                    setTeacherForm((prev) => ({ ...prev, email: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Mata Pelajaran
+                <select
+                  value={teacherForm.mapel}
+                  onChange={(e) =>
+                    setTeacherForm((prev) => ({ ...prev, mapel: e.target.value }))
+                  }
+                >
+                  {SUBJECT_OPTIONS.map((subj) => (
+                    <option key={subj} value={subj}>{subj}</option>
+                  ))}
+                  <option value="__lainnya__">Mata pelajaran lain...</option>
+                </select>
+              </label>
+              {teacherForm.mapel === "__lainnya__" && (
+                <label>
+                  Nama Mata Pelajaran
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Ekonomi"
+                    value={teacherForm.customMapel}
+                    onChange={(e) =>
+                      setTeacherForm((prev) => ({ ...prev, customMapel: e.target.value }))
+                    }
+                  />
+                </label>
+              )}
+              <label>
+                Sekolah (Opsional)
+                <input
+                  type="text"
+                  placeholder="Contoh: SMAN 1 Belitang"
+                  value={teacherForm.sekolah}
+                  onChange={(e) =>
+                    setTeacherForm((prev) => ({ ...prev, sekolah: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Kata Sandi (Minimal 6 karakter)
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Masukkan kata sandi awal"
+                  value={teacherForm.password}
+                  onChange={(e) =>
+                    setTeacherForm((prev) => ({ ...prev, password: e.target.value }))
+                  }
+                />
+              </label>
+              <div className="dolan-set-modal-foot">
+                <button
+                  type="button"
+                  className="dolan-set-btn-photo"
+                  onClick={() => setShowAddTeacherModal(false)}
+                >
+                  Batal
+                </button>
+                <button type="submit" className="dolan-set-btn-save" disabled={isSavingTeacher}>
+                  {isSavingTeacher ? "Menyimpan..." : "Simpan guru"}
                 </button>
               </div>
             </form>

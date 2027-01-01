@@ -75,14 +75,28 @@ export default function TerritoryGridView({ questions = [] }) {
     if (!Array.isArray(questions) || questions.length === 0) {
       return SAMPLE_PROMPTS;
     }
-    return questions.map((item, idx) => ({
-      q: item.question || item.prompt || SAMPLE_PROMPTS[idx % SAMPLE_PROMPTS.length].q,
-      choices:
-        Array.isArray(item.options) && item.options.length >= 2
-          ? item.options.slice(0, 4)
-          : SAMPLE_PROMPTS[idx % SAMPLE_PROMPTS.length].choices,
-      answerIndex: 0,
-    }));
+    return questions.map((item, idx) => {
+      if (Array.isArray(item.options) && item.options.length >= 2) {
+        return {
+          q: item.question || item.prompt || SAMPLE_PROMPTS[idx % SAMPLE_PROMPTS.length].q,
+          choices: item.options.slice(0, 4),
+          answerIndex: 0,
+        };
+      }
+      if (item.options && typeof item.options === "object") {
+        const keys = ["A", "B", "C", "D"].filter((k) => item.options[k]);
+        const choices = keys.map((k) => item.options[k]);
+        const answerIndex = Math.max(0, keys.indexOf(item.answer));
+        if (choices.length >= 2) {
+          return {
+            q: item.question || item.prompt || SAMPLE_PROMPTS[idx % SAMPLE_PROMPTS.length].q,
+            choices,
+            answerIndex,
+          };
+        }
+      }
+      return SAMPLE_PROMPTS[idx % SAMPLE_PROMPTS.length];
+    });
   }, [questions]);
 
   const activePrompt = useMemo(() => {

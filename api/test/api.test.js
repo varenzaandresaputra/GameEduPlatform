@@ -82,3 +82,44 @@ test("login validates required fields before requiring database access", async (
   assert.equal(body.data, null);
   assert.equal(body.pesan, "Email wajib diisi");
 });
+
+test("register validates required teacher fields and password length", async () => {
+  const missingName = await fetch(`${baseUrl}/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "biologi@gameedu.id", password: "secret" }),
+  });
+  assert.equal(missingName.status, 400);
+  assert.equal((await missingName.json()).pesan, "Nama lengkap wajib diisi");
+
+  const shortPassword = await fetch(`${baseUrl}/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nama: "Guru Biologi", email: "biologi@gameedu.id", password: "123" }),
+  });
+  assert.equal(shortPassword.status, 400);
+  assert.equal((await shortPassword.json()).pesan, "Kata sandi minimal 6 karakter");
+});
+
+test("teacher management routes require a guru token", async () => {
+  for (const [method, path] of [
+    ["GET", "/auth/guru"],
+    ["POST", "/auth/guru"],
+    ["PUT", "/auth/profil"],
+    ["GET", "/auth/pairing"],
+  ]) {
+    const response = await fetch(`${baseUrl}${path}`, { method });
+    assert.equal(response.status, 401);
+  }
+});
+
+test("smartboard session route requires a smartboard token", async () => {
+  const missing = await fetch(`${baseUrl}/auth/smartboard/sesi`);
+  assert.equal(missing.status, 401);
+
+  const guruToken = jwt.sign({ role: "guru" }, process.env.JWT_SECRET, { subject: "1", expiresIn: "1m" });
+  const wrongRole = await fetch(`${baseUrl}/auth/smartboard/sesi`, {
+    headers: { Authorization: `Bearer ${guruToken}` },
+  });
+  assert.equal(wrongRole.status, 403);
+});

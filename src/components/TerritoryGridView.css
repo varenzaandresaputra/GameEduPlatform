@@ -425,3 +425,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 600px) {
+  .dolan-tg-shell {
+    padding: 14px 12px 20px;
+  }
+
+  .dolan-tg-board-frame {
+    padding: 8px;
+  }
+
+  .dolan-tg-grid {
+    gap: 5px;
+  }
+
+  .tg-choice-grid {
+    grid-template-columns: 1fr;
+  }
+}

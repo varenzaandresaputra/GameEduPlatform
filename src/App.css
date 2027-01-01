@@ -6,8 +6,8 @@
 
 /* Sidebar & Navigasi */
 .sidebar {
-  width: 252px;
-  background: #ffffff;
+  width: 256px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
   color: #162032;
   padding: 20px 16px;
   display: flex;
@@ -15,6 +15,7 @@
   gap: 18px;
   flex-shrink: 0;
   border-right: 1px solid #e2e8f0;
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.03);
 }
 
 .sidebar-top {
@@ -102,13 +103,15 @@
 .nav-item:hover {
   background: #f1f5f9;
   color: #0f172a;
+  transform: translateX(2px);
 }
 
 .nav-item.active {
-  background: #e0f2fe;
-  color: #0369a1;
-  border-color: #bae6fd;
+  background: linear-gradient(135deg, #dbeafe 0%, #e0e7ff 100%);
+  color: #1d4ed8;
+  border-color: #93c5fd;
   font-weight: 700;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
 }
 
 .nav-icon {
@@ -196,6 +199,12 @@
   flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 18px;
+  padding: 14px 18px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
 }
 
 .topbar h1 {
@@ -227,27 +236,40 @@
 
 /* Hero & Palet Warna Ceria Game Edukasi */
 .hero-arena {
-  background: linear-gradient(135deg, #e0f2fe 0%, #fef9c3 55%, #fce7f3 100%);
-  border: 1px solid #bae6fd;
-  border-radius: 16px;
-  padding: 22px;
+  background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 50%, #0ea5e9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 18px;
+  padding: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.22);
 }
 
 .hero-copy h2 {
   margin: 0 0 6px;
-  font-size: 20px;
-  color: #0f172a;
+  font-size: 22px;
+  color: #ffffff;
+  letter-spacing: -0.01em;
 }
 
 .hero-copy p {
-  margin: 0 0 14px;
-  color: #334155;
+  margin: 0 0 16px;
+  color: #e0f2fe;
   font-size: 14px;
   max-width: 460px;
+}
+
+.hero-arena .btn-blue {
+  background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.35);
+}
+
+.hero-arena .btn-blue:hover {
+  background: linear-gradient(135deg, #ea580c 0%, #f97316 100%);
+  box-shadow: 0 10px 24px rgba(249, 115, 22, 0.45);
 }
 
 .hero-tiles {
@@ -282,11 +304,18 @@
 .mini-card,
 .card {
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 16px;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
   min-width: 0;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.16s ease;
+}
+
+.mini-card:hover {
+  transform: translateY(-2px);
+  border-color: #bfdbfe;
+  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.08);
 }
 
 .mini-label,
@@ -790,12 +819,15 @@
 }
 
 .btn-blue {
-  background: #2563eb;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
 }
 
 .btn-blue:hover {
-  background: #1d4ed8;
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.34);
 }
 
 .btn-secondary {
@@ -804,9 +836,15 @@
 }
 
 .btn-soft {
-  background: #eff6ff;
+  background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
   color: #1d4ed8;
   padding: 7px 12px;
+  border: 1px solid #bfdbfe;
+}
+
+.btn-soft:hover {
+  background: linear-gradient(135deg, #dbeafe 0%, #c7d2fe 100%);
+  transform: translateY(-1px);
 }
 
 .btn-ghost {

@@ -1,9 +1,41 @@
 .student-game-page {
   min-height: 100vh;
   padding: 28px 16px;
-  background: #f1f5f9;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(37, 99, 235, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 82%, rgba(16, 185, 129, 0.14), transparent 34%),
+    linear-gradient(155deg, #eff6ff 0%, #eef2ff 50%, #ecfeff 100%);
   color: #0f172a;
   font-family: inherit;
+}
+
+.student-brand-pill {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+}
+
+.student-sound-btn {
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-sound-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
 }
 
 .student-game-shell {
@@ -48,19 +80,34 @@
   border-radius: 10px;
   padding: 12px;
   font: inherit;
+  font-size: 16px;
+}
+
+.student-game-card button {
+  touch-action: manipulation;
 }
 
 .student-game-card form button,
-.student-game-card > button {
+.student-game-card > button,
+.student-game-waiting button {
   width: 100%;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 13px 16px;
-  background: #2563eb;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: white;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.26);
+}
+
+.student-game-card form button:hover:not(:disabled),
+.student-game-card > button:hover:not(:disabled),
+.student-game-waiting button:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.34);
 }
 
 .student-game-card > .student-game-demo {
@@ -103,6 +150,36 @@
 .student-game-room {
   color: #475569;
   font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.student-room-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
+  color: #1e40af;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.student-streak-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffedd5 0%, #fef3c7 100%);
+  border: 1px solid #fdba74;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.student-conn-dot {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.student-conn-dot.is-on {
+  color: #059669;
 }
 
 .student-game-link {
@@ -114,12 +191,46 @@
 }
 
 .student-game-question-meta {
-  margin: 24px 0 14px;
+  margin: 22px 0 8px;
   color: #475569;
+  font-weight: 600;
 }
 
 .student-game-question-meta strong {
+  color: #1d4ed8;
+  font-size: 16px;
+}
+
+.student-game-question-meta strong.is-warn {
+  color: #d97706;
+}
+
+.student-game-question-meta strong.is-danger {
   color: #dc2626;
+}
+
+.student-timer-track {
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.student-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%);
+  transition: width 0.35s linear, background 0.25s ease;
+}
+
+.student-timer-fill.is-warn {
+  background: linear-gradient(90deg, #f59e0b 0%, #f97316 100%);
+}
+
+.student-timer-fill.is-danger {
+  background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
 }
 
 .student-game-question {
@@ -136,30 +247,54 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 54px;
-  padding: 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
+  min-height: 56px;
+  padding: 12px 14px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
   background: white;
   color: #0f172a;
   text-align: left;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
 }
 
 .student-game-options button:hover:not(:disabled) {
   border-color: #2563eb;
-  background: #eff6ff;
+  background: linear-gradient(135deg, #eff6ff 0%, #eef2ff 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.14);
+}
+
+.student-game-options button.is-picked {
+  border-color: #2563eb;
+  background: linear-gradient(135deg, #dbeafe 0%, #e0e7ff 100%);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 }
 
 .student-game-options button strong {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
   place-items: center;
-  border-radius: 8px;
-  background: #dbeafe;
-  color: #1d4ed8;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.student-game-options button.opt-B strong {
+  background: linear-gradient(135deg, #ea580c, #f97316);
+}
+
+.student-game-options button.opt-C strong {
+  background: linear-gradient(135deg, #0d9488, #10b981);
+}
+
+.student-game-options button.opt-D strong {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
 }
 
 .student-game-status {
@@ -170,10 +305,51 @@
   display: grid;
   gap: 6px;
   margin-top: 16px;
-  border-radius: 12px;
-  padding: 14px;
+  border-radius: 14px;
+  padding: 16px;
   background: #ecfdf5;
   color: #065f46;
+}
+
+.student-game-result.is-correct {
+  background: linear-gradient(135deg, #dcfce7 0%, #d1fae5 100%);
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+}
+
+.student-game-result.is-wrong {
+  background: linear-gradient(135deg, #fff7ed 0%, #fee2e2 100%);
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+.student-victory-badge {
+  font-size: 46px;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.student-summary-pills {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.student-summary-chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 13px;
+}
+
+.student-summary-chip.is-fire {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #c2410c;
 }
 
 .student-game-result p {
@@ -198,4 +374,117 @@
   padding: 10px 12px;
   background: #f8fafc;
   font-size: 14px;
+}
+
+.student-sawah-panel {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.student-sawah-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13.5px;
+}
+
+.sawah-claim-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sawah-claim-badge.is-ready {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.student-sawah-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.student-sawah-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12px;
+  cursor: default;
+}
+
+.student-sawah-tile.is-pickable {
+  border-color: #2563eb;
+  background: #eff6ff;
+  cursor: pointer;
+}
+
+.student-sawah-tile.is-pickable:hover {
+  background: #dbeafe;
+}
+
+.student-sawah-tile.is-team-A {
+  background: #dbeafe;
+  border-color: #3b82f6;
+  color: #1e40af;
+}
+
+.student-sawah-tile.is-team-B {
+  background: #ffedd5;
+  border-color: #f97316;
+  color: #9a3412;
+}
+
+.student-sawah-tile.is-team-C {
+  background: #d1fae5;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.student-sawah-tile.is-team-D {
+  background: #ffe4e6;
+  border-color: #f43f5e;
+  color: #9f1239;
+}
+
+.student-sawah-tile small {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+@media (max-width: 480px) {
+  .student-game-page {
+    padding: 16px 10px;
+  }
+
+  .student-game-card {
+    padding: 18px 14px !important;
+  }
+
+  .student-game-card h1 {
+    font-size: 20px;
+  }
+
+  .student-sawah-grid {
+    gap: 4px;
+  }
+
+  .student-sawah-tile {
+    padding: 6px 2px;
+    font-size: 11px;
+  }
 }

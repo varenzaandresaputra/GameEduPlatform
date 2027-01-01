@@ -1,30 +1,70 @@
 import { useState } from "react";
 
-const emptyForm = {
-  subject: "Matematika",
-  chapter: "Bab 4 Matriks dan Transformasi",
-  type: "Pilihan ganda",
-  bloom: "C3 - Menerapkan",
-  difficulty: "Sedang",
-  duration: 30,
-  question: "",
-  A: "",
-  B: "",
-  C: "",
-  D: "",
-  answer: "B",
-  explanation: "",
-};
+const SUBJECT_CHOICES = [
+  "Matematika",
+  "Biologi",
+  "Fisika",
+  "Kimia",
+  "Sejarah",
+  "Bahasa Indonesia",
+  "Bahasa Inggris",
+  "Informatika",
+];
 
-export default function TambahSoalForm({ onAddQuestion, onCancel }) {
-  const [form, setForm] = useState(emptyForm);
+function buildInitialForm(defaultSubject, apiQuizzes) {
+  const firstQuiz = apiQuizzes?.[0];
+  return {
+    kuisId: firstQuiz ? String(firstQuiz.id) : "",
+    subject: firstQuiz?.mapel || defaultSubject || "Matematika",
+    chapter: firstQuiz
+      ? [firstQuiz.bab, firstQuiz.judul].filter(Boolean).join(" ")
+      : "Bab 4 Matriks dan Transformasi",
+    type: "Pilihan ganda",
+    bloom: "C3 - Menerapkan",
+    difficulty: "Sedang",
+    duration: 30,
+    question: "",
+    A: "",
+    B: "",
+    C: "",
+    D: "",
+    answer: "B",
+    explanation: "",
+  };
+}
+
+export default function TambahSoalForm({
+  apiMode = false,
+  apiQuizzes = [],
+  defaultSubject = "Matematika",
+  onGoBankSoal,
+  onAddQuestion,
+  onCancel,
+}) {
+  const [form, setForm] = useState(() => buildInitialForm(defaultSubject, apiQuizzes));
   const [error, setError] = useState("");
   const [aiNote, setAiNote] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const selectedQuizId = apiMode && apiQuizzes.length
+    ? (apiQuizzes.some((q) => String(q.id) === String(form.kuisId))
+        ? String(form.kuisId)
+        : String(apiQuizzes[0].id))
+    : form.kuisId;
+
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "kuisId") {
+      const selected = apiQuizzes.find((q) => String(q.id) === String(value));
+      setForm((prev) => ({
+        ...prev,
+        kuisId: value,
+        subject: selected?.mapel || prev.subject,
+        chapter: selected ? [selected.bab, selected.judul].filter(Boolean).join(" ") : prev.chapter,
+      }));
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }));
+    }
     if (error) setError("");
   };
 
@@ -45,8 +85,9 @@ export default function TambahSoalForm({ onAddQuestion, onCancel }) {
 
     const newQuestion = {
       id: Date.now(),
-      subject: form.subject.trim() || "Matematika",
-      chapter: form.chapter.trim() || "Bab 4 Matriks dan Transformasi",
+      kuisId: selectedQuizId ? Number(selectedQuizId) : undefined,
+      subject: form.subject.trim() || defaultSubject || "Matematika",
+      chapter: form.chapter.trim() || "Bab Umum",
       type: form.type,
       bloom: bloomShort,
       difficulty: form.difficulty,
@@ -65,7 +106,7 @@ export default function TambahSoalForm({ onAddQuestion, onCancel }) {
     setIsSaving(true);
     try {
       await onAddQuestion(newQuestion);
-      setForm(emptyForm);
+      setForm(buildInitialForm(defaultSubject, apiQuizzes));
     } catch (saveError) {
       setError(saveError.message || "Soal gagal disimpan.");
     } finally {
@@ -96,6 +137,17 @@ export default function TambahSoalForm({ onAddQuestion, onCancel }) {
         </div>
       )}
 
+      {apiMode && apiQuizzes.length === 0 && (
+        <div className="alert info" role="status" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <span>Belum ada kuis pada akun ini. Buat kuis dulu di Bank soal sebelum menambahkan soal.</span>
+          {typeof onGoBankSoal === "function" && (
+            <button type="button" className="btn-soft" onClick={onGoBankSoal}>
+              Ke Bank soal
+            </button>
+          )}
+        </div>
+      )}
+
       {error && (
         <div className="alert error" role="alert">
           {error}
@@ -106,6 +158,24 @@ export default function TambahSoalForm({ onAddQuestion, onCancel }) {
         <div className="sub-card">
           <h3>Identitas soal</h3>
           <div className="form-grid-3">
+            {apiMode && apiQuizzes.length > 0 && (
+              <div className="field">
+                <label htmlFor="kuis-tujuan">Kuis tujuan</label>
+                <select
+                  id="kuis-tujuan"
+                  name="kuisId"
+                  value={selectedQuizId}
+                  onChange={handleChange}
+                >
+                  {apiQuizzes.map((quiz) => (
+                    <option key={quiz.id} value={String(quiz.id)}>
+                      {[quiz.bab, quiz.judul].filter(Boolean).join(" · ")} ({quiz.mapel})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="field">
               <label htmlFor="mapel">Mapel</label>
               <select
@@ -114,9 +184,13 @@ export default function TambahSoalForm({ onAddQuestion, onCancel }) {
                 value={form.subject}
                 onChange={handleChange}
               >
-                <option value="Matematika">Matematika</option>
-                <option value="Fisika">Fisika</option>
-                <option value="Informatika">Informatika</option>
+                {[...new Set([
+                  ...SUBJECT_CHOICES,
+                  ...(defaultSubject ? [defaultSubject] : []),
+                  ...(form.subject ? [form.subject] : []),
+                ])].map((subj) => (
+                  <option key={subj} value={subj}>{subj}</option>
+                ))}
               </select>
             </div>
 

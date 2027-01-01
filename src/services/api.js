@@ -1,6 +1,27 @@
 import { io } from "socket.io-client";
 
-const API_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, "");
+function resolveApiUrl(rawUrl) {
+  const cleaned = rawUrl?.trim().replace(/\/+$/, "");
+  if (!cleaned) return "";
+  if (typeof window === "undefined") return cleaned;
+  try {
+    const parsed = new URL(cleaned);
+    const currentHost = window.location.hostname;
+    if (
+      ["localhost", "127.0.0.1"].includes(parsed.hostname)
+      && currentHost
+      && !["localhost", "127.0.0.1"].includes(currentHost)
+    ) {
+      parsed.hostname = currentHost;
+      return parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    return cleaned;
+  }
+  return cleaned;
+}
+
+const API_URL = resolveApiUrl(import.meta.env.VITE_API_URL);
 const API_ROOT = API_URL ? `${API_URL}/api` : "";
 const TOKEN_KEY = "gameedu_api_token";
 let memoryToken = localStorage.getItem(TOKEN_KEY);
@@ -62,6 +83,76 @@ export async function apiRequest(path, { method = "GET", body, token = getApiTok
 
 export async function loginGuru(email, password) {
   return apiRequest("/auth/login", { method: "POST", body: { email, password }, token: null });
+}
+
+export async function registerGuru({ nama, email, password, mapel, sekolah }) {
+  return apiRequest("/auth/register", {
+    method: "POST",
+    body: { nama, email, password, mapel, sekolah },
+    token: null,
+  });
+}
+
+export async function listGuru() {
+  return apiRequest("/auth/guru");
+}
+
+export async function createGuruAccount({ nama, email, password, mapel, sekolah }) {
+  return apiRequest("/auth/guru", {
+    method: "POST",
+    body: { nama, email, password, mapel, sekolah },
+  });
+}
+
+export async function updateProfilGuru({ nama, email, mapel, sekolah }) {
+  return apiRequest("/auth/profil", {
+    method: "PUT",
+    body: { nama, email, mapel, sekolah },
+  });
+}
+
+export async function updatePasswordGuru(password) {
+  return apiRequest("/auth/kata-sandi", {
+    method: "PUT",
+    body: { password },
+  });
+}
+
+export async function listPairingSmartboards() {
+  return apiRequest("/auth/pairing");
+}
+
+export async function createPairingSmartboard(nama) {
+  return apiRequest("/auth/pairing", {
+    method: "POST",
+    body: { nama },
+  });
+}
+
+export async function deletePairingSmartboard(id) {
+  return apiRequest(`/auth/pairing/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function confirmSmartboardPairing(kodePairing) {
+  return apiRequest("/auth/pairing/konfirmasi", {
+    method: "POST",
+    body: { kodePairing },
+    token: null,
+  });
+}
+
+export async function fetchSmartboardSessions(smartboardToken) {
+  return apiRequest("/auth/smartboard/sesi", {
+    token: smartboardToken,
+  });
+}
+
+export function getAppShareUrl(mode = "siswa") {
+  if (typeof window === "undefined") return "";
+  const base = import.meta.env.BASE_URL || "/";
+  return `${window.location.origin}${base}?mode=${mode}`;
 }
 
 export async function loadTeacherWorkspace() {

@@ -125,16 +125,17 @@ function fromApiSession(session) {
     berlangsung: "Berlangsung",
     selesai: "Selesai",
   };
+  const isTerritory = session.template === "rebut_sawah" || session.template === "Territory Grid";
   return {
     id: session.id,
     kuisId: session.kuis_id,
     kelasId: session.kelas_id,
     kodeRoom: session.kode_room,
     title: session.nama,
-    subtitle: `${session.judul_kuis || "Kuis"} · ${session.template} · ${session.jumlah_peserta || 0} peserta`,
+    subtitle: `${session.judul_kuis || "Kuis"} · ${isTerritory ? "Territory Grid" : "Speed Clash"} · ${session.jumlah_peserta || 0} peserta`,
     chapter: session.judul_kuis || "",
     questionCount: 0,
-    template: session.template === "rebut_sawah" ? "Territory Grid" : "Speed Clash",
+    template: isTerritory ? "Territory Grid" : "Speed Clash",
     gameMode: session.mode === "arena" ? "Arena · eliminasi + revival" : "Latihan · semua siswa main sampai akhir",
     grade: session.nama_kelas,
     schedule: session.jadwal ? new Date(session.jadwal).toLocaleString("id-ID") : "Belum dijadwalkan",
@@ -146,6 +147,7 @@ function fromApiSession(session) {
 
 export default function SesiGameView({
   defaultGrade = "XII MIPA 1",
+  initialBuilderRequest = null,
   onOpenSmartboard,
   onBackToBankSoal,
   apiMode = false,
@@ -166,7 +168,7 @@ export default function SesiGameView({
   });
 
   const [statusFilter, setStatusFilter] = useState("Semua");
-  const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+  const [isBuilderOpen, setIsBuilderOpen] = useState(() => Boolean(initialBuilderRequest?.template));
   const [editingId, setEditingId] = useState(null);
   const [activeSmartboardId, setActiveSmartboardId] = useState(null);
   const [historySession, setHistorySession] = useState(null);
@@ -182,7 +184,7 @@ export default function SesiGameView({
       : "Bab 3 · Barisan dan deret",
   );
   const [questionCount, setQuestionCount] = useState(10);
-  const [template, setTemplate] = useState("Speed Clash");
+  const [template, setTemplate] = useState(() => initialBuilderRequest?.template || "Speed Clash");
   const [gameMode, setGameMode] = useState("Latihan · semua siswa main sampai akhir");
   const [sessionTitle, setSessionTitle] = useState("");
   const [schedule, setSchedule] = useState("Hari ini, 13.30");

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { connectRealtime } from "../services/api";
+import { connectRealtime, getAppShareUrl } from "../services/api";
 import { emitWithAck } from "../services/socket";
+import {
+  playClaimSound,
+  playTapSound,
+  playVictorySound,
+} from "../utils/sound";
 
 const SMARTBOARD_SESSIONS = [
   {
@@ -80,6 +85,7 @@ export default function SmartboardView({
   onOpenGame,
   onCloseGame,
   activeGameSession = null,
+  realtimeToken = null,
   apiMode = false,
 }) {
   const [stage, setStage] = useState("login");
@@ -93,14 +99,27 @@ export default function SmartboardView({
 
   const [activeSession, setActiveSession] = useState(SMARTBOARD_SESSIONS[0]);
   const [qIndex, setQIndex] = useState(2);
-  const [secondsLeft, setSecondsLeft] = useState(12);
+  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(true);
+  const shellRef = useRef(null);
   const realtimeSocketRef = useRef(null);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
+  const [isGameRunning, setIsGameRunning] = useState(false);
+  const [isStartingGame, setIsStartingGame] = useState(false);
+  const [lobbyParticipants, setLobbyParticipants] = useState([]);
   const [liveQuestion, setLiveQuestion] = useState(null);
   const [liveAnswerCount, setLiveAnswerCount] = useState(null);
   const [liveLeaderboard, setLiveLeaderboard] = useState([]);
   const [liveBoard, setLiveBoard] = useState([]);
+  const [lastBoardClaim, setLastBoardClaim] = useState("");
   const [isAnswerRevealed, setIsAnswerRevealed] = useState(false);
   const [realtimeError, setRealtimeError] = useState("");
   const [gameFinished, setGameFinished] = useState(false);
@@ -121,18 +140,29 @@ export default function SmartboardView({
   useEffect(() => {
     if (!activeGameSession) return undefined;
     let active = true;
-    const socket = connectRealtime();
+
+    const socket = connectRealtime(realtimeToken || undefined);
     realtimeSocketRef.current = socket;
     const showError = (error) => {
       if (active) setRealtimeError(error.message || "Koneksi realtime gagal.");
     };
     socket.on("connect", () => {
       setGameFinished(false);
+      setIsGameRunning(false);
+      setLiveQuestion(null);
+      setLiveAnswerCount(null);
+      setLiveLeaderboard([]);
+      setLiveBoard([]);
+      setLastBoardClaim("");
+      setSecondsLeft(0);
       setRealtimeError("");
       setIsSocketConnected(true);
-      emitWithAck(socket, "game:start", { sesiId: activeGameSession.id })
-        .then(() => {
-          if (active) setRealtimeError("");
+      emitWithAck(socket, "room:open", { sesiId: activeGameSession.id })
+        .then((lobbyData) => {
+          if (!active) return;
+          setLobbyParticipants(Array.isArray(lobbyData?.peserta) ? lobbyData.peserta : []);
+          setIsGameRunning(Boolean(lobbyData?.isRunning));
+          setRealtimeError("");
         })
         .catch(showError);
     });
@@ -143,8 +173,23 @@ export default function SmartboardView({
     socket.on("game:error", (error) => {
       if (active) setRealtimeError(error.pesan || "Operasi realtime gagal.");
     });
+    socket.on("room:player-joined", (response) => {
+      if (!active || !response?.data) return;
+      playTapSound(soundEnabledRef.current);
+      setLobbyParticipants((prev) => {
+        if (prev.some((p) => Number(p.siswaId) === Number(response.data.siswaId))) return prev;
+        return [...prev, response.data];
+      });
+    });
+    socket.on("game:start", () => {
+      if (!active) return;
+      setIsGameRunning(true);
+      setGameFinished(false);
+      setRealtimeError("");
+    });
     socket.on("question:show", (response) => {
       if (!active) return;
+      setIsGameRunning(true);
       setLiveQuestion(response.data);
       setQIndex(Math.max(0, response.data.nomor - 1));
       setSecondsLeft(response.data.durasiSisaDetik ?? response.data.durasiDetik ?? 20);
@@ -164,11 +209,19 @@ export default function SmartboardView({
       if (!active) return;
       const data = response.data;
       setLiveBoard(Array.isArray(data) ? data : data.papan || []);
+      if (data?.petak?.timPemilik) {
+        playClaimSound(soundEnabledRef.current);
+        setLastBoardClaim(
+          `Tim ${data.petak.timPemilik} merebut petak (${data.petak.baris},${data.petak.kolom}) +${data.petak.nilai} poin!`
+        );
+      }
     });
     socket.on("game:end", () => {
       if (active) {
         setGameFinished(true);
+        setIsGameRunning(false);
         setRealtimeError("");
+        playVictorySound(soundEnabledRef.current);
       }
     });
 
@@ -177,7 +230,27 @@ export default function SmartboardView({
       socket.disconnect();
       realtimeSocketRef.current = null;
     };
-  }, [activeGameSession]);
+  }, [activeGameSession, realtimeToken]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const handleFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => document.removeEventListener("fullscreenchange", handleFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    if (typeof document === "undefined") return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await (shellRef.current || document.documentElement).requestFullscreen();
+      }
+    } catch {
+      // Abaikan jika browser memblokir fullscreen
+    }
+  };
 
   const hostQuestions = useMemo(() => {
     if (!Array.isArray(questions) || questions.length === 0) {
@@ -218,12 +291,19 @@ export default function SmartboardView({
   const visibleStage = activeGameSession ? "host" : stage;
 
   useEffect(() => {
-    if (stage !== "host" && !activeGameSession) return;
+    if (activeGameSession) {
+      if (!isGameRunning || !liveQuestion || isAnswerRevealed || gameFinished) return undefined;
+      const timer = setInterval(() => {
+        setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+    if (stage !== "host" || !isTimerRunning) return undefined;
     const timer = setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : activeGameSession ? 0 : 20));
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 20));
     }, 1000);
     return () => clearInterval(timer);
-  }, [stage, activeGameSession]);
+  }, [stage, activeGameSession, isGameRunning, liveQuestion, isAnswerRevealed, gameFinished, isTimerRunning]);
 
   const handleLoginSubmit = (e) => {
     e.preventDefault();
@@ -233,9 +313,25 @@ export default function SmartboardView({
   const handleOpenScreen = (ses) => {
     setActiveSession(ses);
     setQIndex(2);
-    setSecondsLeft(12);
+    setSecondsLeft(20);
+    setIsTimerRunning(false);
     setSelectedOption(null);
     setStage("host");
+  };
+
+  const startRealtimeGame = async () => {
+    if (!realtimeSocketRef.current || !activeGameSession) return;
+    setIsStartingGame(true);
+    setRealtimeError("");
+    try {
+      await emitWithAck(realtimeSocketRef.current, "game:start", { sesiId: activeGameSession.id });
+      setIsGameRunning(true);
+      setGameFinished(false);
+    } catch (error) {
+      setRealtimeError(error.message || "Tidak dapat memulai sesi.");
+    } finally {
+      setIsStartingGame(false);
+    }
   };
 
   const advanceRealtimeQuestion = async () => {
@@ -338,6 +434,23 @@ export default function SmartboardView({
             <span className="dolan-sb-top-meta" style={{ fontSize: "13px" }}>
               Smartboard · [{className}]
             </span>
+            <button
+              type="button"
+              className="dolan-sb-ghost-btn"
+              style={{
+                padding: "7px 12px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "10px",
+                background: "#ffffff",
+                color: "#0f172a",
+                fontWeight: 600,
+                fontSize: "12.5px",
+                cursor: "pointer",
+              }}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+            >
+              {soundEnabled ? "🔊 Suara" : "🔇 Bisu"}
+            </button>
             <button
               type="button"
               className="dolan-sb-ghost-btn"
@@ -565,6 +678,7 @@ export default function SmartboardView({
 
     return (
       <section
+        ref={shellRef}
         className="dolan-sb-shell"
         aria-label="Host view smartboard"
         style={{
@@ -572,12 +686,14 @@ export default function SmartboardView({
           flexDirection: "column",
           gap: "16px",
           padding: isMobile ? "14px" : "20px",
-          marginTop: "12px",
+          marginTop: isFullscreen ? "0" : "12px",
           background: "#f8fafc",
           border: "1px solid #e2e8f0",
-          borderRadius: "18px",
+          borderRadius: isFullscreen ? "0" : "18px",
           maxWidth: "100%",
+          minHeight: isFullscreen ? "100vh" : "auto",
           boxSizing: "border-box",
+          overflowY: isFullscreen ? "auto" : "visible",
         }}
       >
         <header
@@ -616,15 +732,21 @@ export default function SmartboardView({
                 fontWeight: 600,
                 cursor: "pointer",
               }}
-              onClick={() => setStage("home")}
+              onClick={() => {
+                if (activeGameSession && typeof onCloseGame === "function") {
+                  onCloseGame();
+                  return;
+                }
+                setStage("home");
+              }}
             >
-              ← Beranda layar
+              {activeGameSession ? "← Kembali ke sesi" : "← Beranda layar"}
             </button>
             <span
               className="dolan-sb-host-title"
               style={{ fontSize: "13.5px", color: "#334155" }}
             >
-              <strong>GameEdu</strong> · {displaySession.title} · {subjectLabel} · Bab 3
+              <strong>GameEdu</strong> · {displaySession.title} · {subjectLabel} · {activeGameSession?.chapter || "Bab 3"}
             </span>
           </div>
 
@@ -671,46 +793,176 @@ export default function SmartboardView({
                 <span>Percobaan ke-{liveQuestion.percobaanKe}</span>
               )}
             </div>
+            <button
+              type="button"
+              className="dolan-sb-ghost-btn"
+              style={{
+                padding: "7px 12px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "10px",
+                background: "#ffffff",
+                color: "#0f172a",
+                fontWeight: 600,
+                fontSize: "12.5px",
+                cursor: "pointer",
+              }}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+            >
+              {soundEnabled ? "🔊 Suara" : "🔇 Bisu"}
+            </button>
+            <button
+              type="button"
+              className="dolan-sb-ghost-btn"
+              style={{
+                padding: "7px 12px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "10px",
+                background: "#ffffff",
+                color: "#0f172a",
+                fontWeight: 600,
+                fontSize: "12.5px",
+                cursor: "pointer",
+              }}
+              onClick={toggleFullscreen}
+            >
+              {isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
+            </button>
           </div>
         </header>
 
         {realtimeError && <div className="alert error" role="alert">{realtimeError}</div>}
         {gameFinished && (
-          <div className="alert success" role="status">
-            Percobaan ini selesai. Guru dapat memulai percobaan berikutnya pada sesi yang sama.
+          <div
+            className="alert success"
+            role="status"
+            style={{
+              background: "linear-gradient(135deg, #dcfce7 0%, #fef9c3 100%)",
+              border: "1px solid #86efac",
+              padding: "16px",
+              borderRadius: "14px",
+            }}
+          >
+            <strong style={{ display: "block", fontSize: "16px", marginBottom: "8px", color: "#065f46" }}>
+              🏆 Permainan Selesai! Podium Pemenang
+            </strong>
+            {liveLeaderboard.length > 0 ? (
+              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "8px" }}>
+                {liveLeaderboard.slice(0, 3).map((entry, idx) => (
+                  <div
+                    key={entry.siswaId || idx}
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #bbf7d0",
+                      borderRadius: "12px",
+                      padding: "8px 14px",
+                      fontWeight: 700,
+                      fontSize: "13.5px",
+                      color: "#0f172a",
+                    }}
+                  >
+                    {idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉"} {entry.nama} · Tim {entry.tim} ({entry.poin} poin)
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <span style={{ fontSize: "13px" }}>
+              Guru dapat memulai percobaan berikutnya pada sesi yang sama.
+            </span>
           </div>
         )}
         {apiMode && activeGameSession && (
           <div className="alert info" role="status">
             {isSocketConnected ? "Smartboard tersambung realtime." : "Menghubungkan smartboard ke sesi..."}
             {activeGameSession.kodeRoom ? ` Kode room: ${activeGameSession.kodeRoom}` : ""}
+            {!isGameRunning && !gameFinished ? " · Timer menunggu guru menekan tombol Mulai." : ""}
           </div>
         )}
-        {activeGameSession?.template === "Territory Grid" && liveBoard.length > 0 && (
+        {(activeGameSession?.template === "Territory Grid" || activeGameSession?.template === "rebut_sawah") && liveBoard.length > 0 && (
           <div
             className="dolan-sb-prompt-card"
-            aria-label="Papan Rebut Sawah realtime"
+            aria-label="Papan Territory Grid realtime"
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(5, minmax(36px, 1fr))",
-              gap: "8px",
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderRadius: "16px",
+              padding: "16px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
             }}
           >
-            {liveBoard.map((plot) => (
-              <div
-                key={`${plot.baris}-${plot.kolom}`}
-                style={{
-                  padding: "12px 6px",
-                  textAlign: "center",
-                  borderRadius: "10px",
-                  background: plot.timPemilik ? "#bfdbfe" : "#f1f5f9",
-                  color: "#0f172a",
-                  fontWeight: 700,
-                }}
-              >
-                {plot.timPemilik || plot.nilai}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+              <div>
+                <strong style={{ fontSize: "15px", color: "#0f172a" }}>Papan Territory Grid (5×5)</strong>
+                <span style={{ display: "block", fontSize: "12.5px", color: "#64748b" }}>
+                  {lastBoardClaim || "Siswa yang menjawab benar dapat memilih petak kosong dari perangkatnya."}
+                </span>
               </div>
-            ))}
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                {[
+                  { code: "A", bg: "#dbeafe", border: "#3b82f6", text: "#1e40af" },
+                  { code: "B", bg: "#ffedd5", border: "#f97316", text: "#9a3412" },
+                  { code: "C", bg: "#d1fae5", border: "#10b981", text: "#065f46" },
+                  { code: "D", bg: "#ffe4e6", border: "#f43f5e", text: "#9f1239" },
+                ].map((team) => {
+                  const count = liveBoard.filter((plot) => plot.timPemilik === team.code).length;
+                  return (
+                    <span
+                      key={team.code}
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: "999px",
+                        background: team.bg,
+                        border: `1px solid ${team.border}`,
+                        color: team.text,
+                        fontSize: "12px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      Tim {team.code}: {count}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(5, minmax(44px, 1fr))",
+                gap: "8px",
+              }}
+            >
+              {liveBoard.map((plot) => {
+                const teamColors = {
+                  A: { bg: "#dbeafe", border: "#3b82f6", text: "#1e40af" },
+                  B: { bg: "#ffedd5", border: "#f97316", text: "#9a3412" },
+                  C: { bg: "#d1fae5", border: "#10b981", text: "#065f46" },
+                  D: { bg: "#ffe4e6", border: "#f43f5e", text: "#9f1239" },
+                };
+                const styleColor = plot.timPemilik ? teamColors[plot.timPemilik] : null;
+                const isCenter = plot.baris === 3 && plot.kolom === 3;
+                return (
+                  <div
+                    key={`${plot.baris}-${plot.kolom}`}
+                    style={{
+                      padding: "10px 6px",
+                      textAlign: "center",
+                      borderRadius: "10px",
+                      border: `1.5px solid ${styleColor ? styleColor.border : isCenter ? "#f59e0b" : "#cbd5e1"}`,
+                      background: styleColor ? styleColor.bg : isCenter ? "#fef3c7" : "#f8fafc",
+                      color: styleColor ? styleColor.text : "#0f172a",
+                      fontWeight: 700,
+                      fontSize: "13px",
+                    }}
+                  >
+                    <div>{plot.timPemilik ? `Tim ${plot.timPemilik}` : plot.nilai}</div>
+                    <small style={{ fontSize: "10.5px", fontWeight: 600, opacity: 0.78 }}>
+                      {plot.timPemilik ? `+${plot.nilai}` : isCenter ? "Lumbung" : `${plot.baris},${plot.kolom}`}
+                    </small>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -734,6 +986,101 @@ export default function SmartboardView({
               minWidth: 0,
             }}
           >
+            {activeGameSession && !isGameRunning && !gameFinished ? (
+              <div
+                className="dolan-sb-prompt-card"
+                style={{
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "16px",
+                  padding: "24px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "16px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+                  <div>
+                    <span style={{ fontSize: "12px", fontWeight: 700, textTransform: "uppercase", color: "#2563eb" }}>
+                      Ruang Tunggu Sesi Game
+                    </span>
+                    <h2 style={{ margin: "4px 0 0", fontSize: isMobile ? "19px" : "22px", color: "#0f172a" }}>
+                      Menunggu siswa bergabung sebelum timer dimulai
+                    </h2>
+                  </div>
+                  <div
+                    style={{
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      borderRadius: "12px",
+                      padding: "10px 16px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "11px", color: "#475569", fontWeight: 600 }}>KODE ROOM</div>
+                    <strong style={{ fontSize: "24px", color: "#1d4ed8", letterSpacing: "0.08em" }}>
+                      {activeGameSession.kodeRoom}
+                    </strong>
+                  </div>
+                </div>
+
+                <p style={{ margin: 0, color: "#475569", fontSize: "14px", lineHeight: 1.5 }}>
+                  Minta siswa buka <strong style={{ wordBreak: "break-all" }}>{getAppShareUrl("siswa")}</strong> dari HP dan masukkan kode room di atas. Timer soal <strong>belum berjalan</strong> sampai Anda menekan tombol <strong>Mulai</strong>.
+                </p>
+
+                <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "14px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#1e293b", marginBottom: "8px" }}>
+                    Siswa bergabung ({lobbyParticipants.length})
+                  </div>
+                  {lobbyParticipants.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>
+                      Belum ada siswa yang masuk ke room.
+                    </p>
+                  ) : (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                      {lobbyParticipants.map((p) => (
+                        <span
+                          key={p.siswaId}
+                          style={{
+                            background: "#ffffff",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "999px",
+                            padding: "5px 12px",
+                            fontSize: "13px",
+                            fontWeight: 600,
+                            color: "#0f172a",
+                          }}
+                        >
+                          {p.nama} · Tim {p.tim}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="dolan-sb-btn-orange"
+                    style={{
+                      padding: "12px 22px",
+                      border: "none",
+                      borderRadius: "12px",
+                      background: "#2563eb",
+                      color: "#ffffff",
+                      fontSize: "15px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                    disabled={!isSocketConnected || isStartingGame}
+                    onClick={startRealtimeGame}
+                  >
+                    {isStartingGame ? "Memulai sesi..." : "Mulai Permainan"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
             <div
               className="dolan-sb-prompt-card"
               style={{
@@ -823,49 +1170,92 @@ export default function SmartboardView({
                 gap: "10px",
               }}
             >
-              <button
-                type="button"
-                className="dolan-sb-ghost-btn"
-                style={{
-                  padding: "9px 14px",
-                  border: "1px solid #cbd5e1",
-                  borderRadius: "10px",
-                  background: "#ffffff",
-                  color: "#0f172a",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  width: isMobile ? "100%" : "auto",
-                }}
-                onClick={() =>
-                  setQIndex(
-                    (prev) => (prev - 1 + hostQuestions.length) % hostQuestions.length
-                  )
-                }
-              >
-                Soal sebelumnya
-              </button>
-              <button
-                type="button"
-                className="dolan-sb-btn-orange"
-                style={{
-                  padding: "9px 16px",
-                  border: "none",
-                  borderRadius: "10px",
-                  background: "#ea580c",
-                  color: "#ffffff",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  width: isMobile ? "100%" : "auto",
-                }}
-                disabled={Boolean(activeGameSession && gameFinished)}
-                onClick={activeGameSession ? advanceRealtimeQuestion : () => {
-                  setQIndex((prev) => (prev + 1) % hostQuestions.length);
-                  setSecondsLeft(20);
-                  setSelectedOption(null);
-                }}
-              >
-                Soal berikutnya →
-              </button>
+              {!activeGameSession && (
+                <button
+                  type="button"
+                  className="dolan-sb-ghost-btn"
+                  style={{
+                    padding: "9px 14px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "10px",
+                    background: isTimerRunning ? "#fef2f2" : "#2563eb",
+                    color: isTimerRunning ? "#b91c1c" : "#ffffff",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    width: isMobile ? "100%" : "auto",
+                  }}
+                  onClick={() => setIsTimerRunning((prev) => !prev)}
+                >
+                  {isTimerRunning ? "Jeda timer" : "Mulai timer"}
+                </button>
+              )}
+              {!activeGameSession && (
+                <button
+                  type="button"
+                  className="dolan-sb-ghost-btn"
+                  style={{
+                    padding: "9px 14px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "10px",
+                    background: "#ffffff",
+                    color: "#0f172a",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    width: isMobile ? "100%" : "auto",
+                  }}
+                  onClick={() =>
+                    setQIndex(
+                      (prev) => (prev - 1 + hostQuestions.length) % hostQuestions.length
+                    )
+                  }
+                >
+                  Soal sebelumnya
+                </button>
+              )}
+              {activeGameSession && gameFinished ? (
+                <button
+                  type="button"
+                  className="dolan-sb-btn-orange"
+                  style={{
+                    padding: "9px 16px",
+                    border: "none",
+                    borderRadius: "10px",
+                    background: "#2563eb",
+                    color: "#ffffff",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    width: isMobile ? "100%" : "auto",
+                  }}
+                  disabled={!isSocketConnected || isStartingGame}
+                  onClick={startRealtimeGame}
+                >
+                  {isStartingGame ? "Memulai..." : "Mulai percobaan baru"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="dolan-sb-btn-orange"
+                  style={{
+                    padding: "9px 16px",
+                    border: "none",
+                    borderRadius: "10px",
+                    background: "#ea580c",
+                    color: "#ffffff",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    width: isMobile ? "100%" : "auto",
+                  }}
+                  disabled={Boolean(activeGameSession && gameFinished)}
+                  onClick={activeGameSession ? advanceRealtimeQuestion : () => {
+                    setQIndex((prev) => (prev + 1) % hostQuestions.length);
+                    setSecondsLeft(20);
+                    setIsTimerRunning(false);
+                    setSelectedOption(null);
+                  }}
+                >
+                  Soal berikutnya →
+                </button>
+              )}
               {activeGameSession && (
                 <button
                   type="button"
@@ -887,6 +1277,8 @@ export default function SmartboardView({
                 </button>
               )}
             </div>
+              </>
+            )}
           </div>
 
           <aside
@@ -928,13 +1320,17 @@ export default function SmartboardView({
                   marginTop: "6px",
                 }}
               >
-                {secondsLeft}
+                {activeGameSession && !isGameRunning && !gameFinished ? "—" : secondsLeft}
               </div>
               <span
                 className="dolan-sb-timer-unit"
                 style={{ fontSize: "13px", color: "#64748b" }}
               >
-                detik
+                {activeGameSession && !isGameRunning && !gameFinished
+                  ? "menunggu mulai"
+                  : !activeGameSession && !isTimerRunning
+                    ? "detik (siap mulai)"
+                    : "detik"}
               </span>
               <div
                 className="dolan-sb-timer-bar"
@@ -951,7 +1347,12 @@ export default function SmartboardView({
                   style={{
                     width: `${progressPct}%`,
                     height: "100%",
-                    background: "#2563eb",
+                    background: secondsLeft <= 5
+                      ? "linear-gradient(90deg, #ef4444, #dc2626)"
+                      : secondsLeft <= 10
+                        ? "linear-gradient(90deg, #f59e0b, #f97316)"
+                        : "linear-gradient(90deg, #2563eb, #0ea5e9)",
+                    transition: "width 0.35s linear, background 0.25s ease",
                   }}
                 />
               </div>

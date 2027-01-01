@@ -1,38 +1,44 @@
-import { query, withTransaction } from "../config/db.js";
+import { execute, query, withTransaction } from "../config/db.js";
 
 export const listKuis = (guruId) =>
   query(
-    `SELECT k.*, COUNT(DISTINCT s.id) AS jumlah_soal
+    `SELECT k.*, COUNT(DISTINCT s.id)::int AS jumlah_soal
      FROM kuis k LEFT JOIN soal s ON s.kuis_id = k.id
-     WHERE k.guru_id = ? GROUP BY k.id ORDER BY k.updated_at DESC`,
+     WHERE k.guru_id = $1 GROUP BY k.id ORDER BY k.updated_at DESC`,
     [guruId],
   );
 
 export const getKuis = async (guruId, id, includeKeys = true) => {
-  const rows = await query("SELECT * FROM kuis WHERE id = ? AND guru_id = ?", [id, guruId]);
+  const rows = await query("SELECT * FROM kuis WHERE id = $1 AND guru_id = $2", [id, guruId]);
   if (!rows[0]) return null;
-  const opsiSelect = includeKeys
+  const opsiBuild = includeKeys
     ? "'id', o.id, 'huruf', o.huruf, 'teks', o.teks, 'isKunci', o.is_kunci"
     : "'id', o.id, 'huruf', o.huruf, 'teks', o.teks";
   rows[0].soal = await query(
-    `SELECT s.*, JSON_ARRAYAGG(JSON_OBJECT(${opsiSelect})) AS opsi
+    `SELECT s.*,
+            COALESCE(
+              JSON_AGG(JSON_BUILD_OBJECT(${opsiBuild}) ORDER BY o.huruf)
+              FILTER (WHERE o.id IS NOT NULL),
+              '[]'::json
+            ) AS opsi
      FROM soal s LEFT JOIN opsi o ON o.soal_id = s.id
-     WHERE s.kuis_id = ? GROUP BY s.id ORDER BY s.id`,
+     WHERE s.kuis_id = $1 GROUP BY s.id ORDER BY s.id`,
     [id],
   );
   rows[0].soal = rows[0].soal.map((soal) => ({
     ...soal,
-    opsi: typeof soal.opsi === "string" ? JSON.parse(soal.opsi) : soal.opsi,
+    opsi: typeof soal.opsi === "string" ? JSON.parse(soal.opsi) : (soal.opsi || []),
   }));
   return rows[0];
 };
 
 export const createKuis = async (guruId, body) => {
-  const result = await query(
-    "INSERT INTO kuis (guru_id, judul, mapel, bab, kelas_sasaran, status) VALUES (?, ?, ?, ?, ?, ?)",
+  const rows = await query(
+    `INSERT INTO kuis (guru_id, judul, mapel, bab, kelas_sasaran, status)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [guruId, body.judul, body.mapel, body.bab || null, body.kelasSasaran || null, body.status || "draf"],
   );
-  return getKuis(guruId, result.insertId);
+  return getKuis(guruId, rows[0].id);
 };
 
 export const updateKuis = async (guruId, id, body) => {
@@ -43,43 +49,46 @@ export const updateKuis = async (guruId, id, body) => {
   const values = entries.map((key) => body[key] ?? null);
   values.push(id, guruId);
   await query(
-    `UPDATE kuis SET ${entries.map((key) => `${columns[key]} = ?`).join(", ")} WHERE id = ? AND guru_id = ?`,
+    `UPDATE kuis SET ${entries.map((key, index) => `${columns[key]} = $${index + 1}`).join(", ")}
+     WHERE id = $${entries.length + 1} AND guru_id = $${entries.length + 2}`,
     values,
   );
   return getKuis(guruId, id);
 };
 
 export const deleteKuis = (guruId, id) =>
-  query("DELETE FROM kuis WHERE id = ? AND guru_id = ?", [id, guruId]).then((result) => result.affectedRows > 0);
+  execute("DELETE FROM kuis WHERE id = $1 AND guru_id = $2", [id, guruId])
+    .then((result) => result.rowCount > 0);
 
 export async function createSoal(guruId, kuisId, body) {
-  return withTransaction(async (connection) => {
-    const [kuis] = await connection.execute("SELECT id FROM kuis WHERE id = ? AND guru_id = ?", [kuisId, guruId]);
-    if (!kuis.length) return null;
-    const [result] = await connection.execute(
+  return withTransaction(async (client) => {
+    const kuis = await client.query("SELECT id FROM kuis WHERE id = $1 AND guru_id = $2", [kuisId, guruId]);
+    if (!kuis.rows.length) return null;
+    const inserted = await client.query(
       `INSERT INTO soal (kuis_id, tipe, teks, bloom, kesulitan, durasi_detik, pembahasan)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [kuisId, body.tipe || "pilihan_ganda", body.teks, body.bloom || "C1", body.kesulitan || "mudah",
         body.durasiDetik || 30, body.pembahasan || null],
     );
+    const soalId = inserted.rows[0].id;
     for (const option of body.opsi || []) {
-      await connection.execute(
-        "INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES (?, ?, ?, ?)",
-        [result.insertId, option.huruf, option.teks, Boolean(option.isKunci)],
+      await client.query(
+        "INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES ($1, $2, $3, $4)",
+        [soalId, option.huruf, option.teks, Boolean(option.isKunci)],
       );
     }
-    return result.insertId;
+    return soalId;
   });
 }
 
 export async function updateSoal(guruId, id, body) {
-  return withTransaction(async (connection) => {
-    const [rows] = await connection.execute(
+  return withTransaction(async (client) => {
+    const found = await client.query(
       `SELECT s.id FROM soal s JOIN kuis k ON k.id = s.kuis_id
-       WHERE s.id = ? AND k.guru_id = ?`,
+       WHERE s.id = $1 AND k.guru_id = $2`,
       [id, guruId],
     );
-    if (!rows.length) return false;
+    if (!found.rows.length) return false;
     const columns = {
       tipe: "tipe", teks: "teks", bloom: "bloom", kesulitan: "kesulitan",
       durasiDetik: "durasi_detik", pembahasan: "pembahasan",
@@ -88,16 +97,17 @@ export async function updateSoal(guruId, id, body) {
     if (fields.length) {
       const values = fields.map((key) => body[key] ?? null);
       values.push(id);
-      await connection.execute(
-        `UPDATE soal SET ${fields.map((key) => `${columns[key]} = ?`).join(", ")} WHERE id = ?`,
+      await client.query(
+        `UPDATE soal SET ${fields.map((key, index) => `${columns[key]} = $${index + 1}`).join(", ")}
+         WHERE id = $${fields.length + 1}`,
         values,
       );
     }
     if (Array.isArray(body.opsi)) {
-      await connection.execute("DELETE FROM opsi WHERE soal_id = ?", [id]);
+      await client.query("DELETE FROM opsi WHERE soal_id = $1", [id]);
       for (const option of body.opsi) {
-        await connection.execute(
-          "INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES (?, ?, ?, ?)",
+        await client.query(
+          "INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES ($1, $2, $3, $4)",
           [id, option.huruf, option.teks, Boolean(option.isKunci)],
         );
       }
@@ -107,22 +117,24 @@ export async function updateSoal(guruId, id, body) {
 }
 
 export const deleteSoal = (guruId, id) =>
-  query("DELETE s FROM soal s JOIN kuis k ON k.id = s.kuis_id WHERE s.id = ? AND k.guru_id = ?", [id, guruId])
-    .then((result) => result.affectedRows > 0);
+  execute("DELETE FROM soal s USING kuis k WHERE s.kuis_id = k.id AND s.id = $1 AND k.guru_id = $2", [id, guruId])
+    .then((result) => result.rowCount > 0);
 
 export async function getSoalUntukSiswa(kuisId) {
   const rows = await query(
     `SELECT s.id, s.kuis_id, s.tipe, s.teks, s.bloom, s.kesulitan, s.durasi_detik,
             o.id AS opsi_id, o.huruf, o.teks AS opsi_teks
-     FROM soal s LEFT JOIN opsi o ON o.soal_id = s.id WHERE s.kuis_id = ? ORDER BY s.id, o.huruf`,
+     FROM soal s LEFT JOIN opsi o ON o.soal_id = s.id WHERE s.kuis_id = $1 ORDER BY s.id, o.huruf`,
     [kuisId],
   );
   const map = new Map();
   for (const row of rows) {
-    if (!map.has(row.id)) map.set(row.id, {
-      id: row.id, kuisId: row.kuis_id, tipe: row.tipe, teks: row.teks, bloom: row.bloom,
-      kesulitan: row.kesulitan, durasiDetik: row.durasi_detik, opsi: [],
-    });
+    if (!map.has(row.id)) {
+      map.set(row.id, {
+        id: row.id, kuisId: row.kuis_id, tipe: row.tipe, teks: row.teks, bloom: row.bloom,
+        kesulitan: row.kesulitan, durasiDetik: row.durasi_detik, opsi: [],
+      });
+    }
     if (row.opsi_id) map.get(row.id).opsi.push({ id: row.opsi_id, huruf: row.huruf, teks: row.opsi_teks });
   }
   return [...map.values()];

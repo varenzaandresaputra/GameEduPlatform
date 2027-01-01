@@ -20,9 +20,21 @@ const DEFAULT_ACCOUNTS = [
   },
 ];
 
+const SUBJECT_OPTIONS = [
+  "Matematika",
+  "Biologi",
+  "Fisika",
+  "Kimia",
+  "Sejarah",
+  "Bahasa Indonesia",
+  "Bahasa Inggris",
+  "Informatika",
+];
+
 export default function AuthView({
   defaultClassName = "XII MIPA 1",
   onLoginSuccess,
+  onRegisterSuccess,
   apiMode = false,
   onBackToRoleSelection,
 }) {
@@ -41,6 +53,9 @@ export default function AuthView({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("Pendidik / Tutor");
+  const [subject, setSubject] = useState("Matematika");
+  const [customSubject, setCustomSubject] = useState("");
+  const [school, setSchool] = useState("");
   const [className, setClassName] = useState(defaultClassName);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -115,7 +130,42 @@ export default function AuthView({
 
     if (apiMode) {
       if (mode === "register") {
-        setErrorMsg("Pendaftaran akun dilakukan oleh administrator GameEdu.");
+        const chosenSubject = subject === "__lainnya__" ? customSubject.trim() : subject;
+        if (!name.trim()) {
+          setErrorMsg("Nama lengkap guru wajib diisi.");
+          return;
+        }
+        if (!chosenSubject) {
+          setErrorMsg("Mata pelajaran wajib diisi.");
+          return;
+        }
+        if (password.length < 6) {
+          setErrorMsg("Kata sandi minimal 6 karakter.");
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMsg("Konfirmasi kata sandi tidak sama dengan kata sandi.");
+          return;
+        }
+        if (!agreePolicy) {
+          setErrorMsg("Centang persetujuan penggunaan sebelum mendaftar.");
+          return;
+        }
+        setIsSubmitting(true);
+        try {
+          await onRegisterSuccess({
+            name: name.trim(),
+            email: cleanEmail,
+            password,
+            subject: chosenSubject,
+            school: school.trim(),
+            rememberSession,
+          });
+        } catch (error) {
+          setErrorMsg(error.message || "Pendaftaran guru gagal.");
+        } finally {
+          setIsSubmitting(false);
+        }
         return;
       }
       setIsSubmitting(true);
@@ -226,7 +276,7 @@ export default function AuthView({
           </div>
         </div>
 
-        {!apiMode && <div className="auth-tab-bar" role="tablist" aria-label="Mode Form Autentikasi">
+        <div className="auth-tab-bar" role="tablist" aria-label="Mode Form Autentikasi">
           <button
             type="button"
             role="tab"
@@ -243,9 +293,9 @@ export default function AuthView({
             className={mode === "register" ? "auth-tab-btn is-active" : "auth-tab-btn"}
             onClick={() => handleSwitchTab("register")}
           >
-            Registrasi
+            {apiMode ? "Daftar Guru Baru" : "Registrasi"}
           </button>
-        </div>}
+        </div>
 
         <div className="auth-quick-actions">
           <button
@@ -297,30 +347,72 @@ export default function AuthView({
                 />
               </div>
 
-              <div className="auth-two-col">
-                <div className="auth-field">
-                  <label htmlFor="reg-role">Peran</label>
-                  <select
-                    id="reg-role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                  >
-                    <option value="Pendidik / Tutor">Pendidik / Tutor</option>
-                    <option value="Peserta Didik">Peserta Didik</option>
-                  </select>
-                </div>
+              {apiMode ? (
+                <div className="auth-two-col">
+                  <div className="auth-field">
+                    <label htmlFor="reg-subject">Mata Pelajaran</label>
+                    <select
+                      id="reg-subject"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                    >
+                      {SUBJECT_OPTIONS.map((item) => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                      <option value="__lainnya__">Mata pelajaran lain...</option>
+                    </select>
+                  </div>
 
+                  <div className="auth-field">
+                    <label htmlFor="reg-school">Sekolah (Opsional)</label>
+                    <input
+                      id="reg-school"
+                      type="text"
+                      placeholder="Contoh: SMAN 1 Belitang"
+                      value={school}
+                      onChange={(e) => setSchool(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="auth-two-col">
+                  <div className="auth-field">
+                    <label htmlFor="reg-role">Peran</label>
+                    <select
+                      id="reg-role"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                    >
+                      <option value="Pendidik / Tutor">Pendidik / Tutor</option>
+                      <option value="Peserta Didik">Peserta Didik</option>
+                    </select>
+                  </div>
+
+                  <div className="auth-field">
+                    <label htmlFor="reg-class">Kelas / Rombel</label>
+                    <input
+                      id="reg-class"
+                      type="text"
+                      placeholder="Contoh: XII MIPA 1"
+                      value={className}
+                      onChange={(e) => setClassName(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {apiMode && subject === "__lainnya__" && (
                 <div className="auth-field">
-                  <label htmlFor="reg-class">Kelas / Rombel</label>
+                  <label htmlFor="reg-custom-subject">Nama Mata Pelajaran</label>
                   <input
-                    id="reg-class"
+                    id="reg-custom-subject"
                     type="text"
-                    placeholder="Contoh: XII MIPA 1"
-                    value={className}
-                    onChange={(e) => setClassName(e.target.value)}
+                    placeholder="Contoh: Ekonomi / Geografi"
+                    value={customSubject}
+                    onChange={(e) => setCustomSubject(e.target.value)}
                   />
                 </div>
-              </div>
+              )}
             </>
           )}
 
@@ -403,7 +495,7 @@ export default function AuthView({
                   Kembali pilih jenis akun
                 </button>
               )}
-              {!apiMode && <button
+              <button
               type="button"
               className="auth-secondary-btn"
               onClick={() =>
@@ -411,9 +503,9 @@ export default function AuthView({
               }
             >
               {mode === "login"
-                ? "Belum punya akun? Daftar di sini"
+                ? (apiMode ? "Guru baru? Daftar akun di sini" : "Belum punya akun? Daftar di sini")
                 : "Sudah punya akun? Kembali ke Login"}
-            </button>}
+            </button>
           </div>
         </form>
       </section>

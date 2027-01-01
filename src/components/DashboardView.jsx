@@ -1,4 +1,6 @@
 export default function DashboardView({
+  currentUser,
+  apiMode = false,
   questions,
   questionsCount,
   hotsPercent,
@@ -7,6 +9,7 @@ export default function DashboardView({
   onOpenMode,
 }) {
   const latestQuestions = questions.slice(0, 3);
+  const subjectLabel = currentUser?.subject || "Semua mata pelajaran";
 
   const members = [
     {
@@ -52,7 +55,7 @@ export default function DashboardView({
             <button
               type="button"
               className="btn-blue"
-              onClick={() => onOpenMode("territory-grid")}
+              onClick={() => onOpenMode("sesi-game")}
             >
               Buat sesi game →
             </button>
@@ -69,12 +72,12 @@ export default function DashboardView({
           <div className="mini-card">
             <span className="mini-label">Total soal</span>
             <strong>{questionsCount} soal</strong>
-            <small>Bab 4 · Matriks dan Transformasi</small>
+            <small>{apiMode ? subjectLabel : "Bab 4 · Matriks dan Transformasi"}</small>
           </div>
           <div className="mini-card">
-            <span className="mini-label">Sudah direview</span>
-            <strong>{Math.max(questionsCount, 18)} dari 24</strong>
-            <small>Siap dipakai di game</small>
+            <span className="mini-label">Siap dipakai</span>
+            <strong>{apiMode ? `${questionsCount} soal` : `${Math.max(questionsCount, 18)} dari 24`}</strong>
+            <small>Tersimpan di akun guru</small>
           </div>
           <div className="mini-card">
             <span className="mini-label">Soal HOTS</span>
@@ -105,7 +108,7 @@ export default function DashboardView({
               <button
                 type="button"
                 className="btn-soft"
-                onClick={() => onOpenMode("mobile")}
+                onClick={() => onOpenMode(apiMode ? "sesi-game:Speed Clash" : "mobile")}
               >
                 Pakai
               </button>
@@ -120,7 +123,7 @@ export default function DashboardView({
               <button
                 type="button"
                 className="btn-soft"
-                onClick={() => onOpenMode("territory-grid")}
+                onClick={() => onOpenMode(apiMode ? "sesi-game:Territory Grid" : "territory-grid")}
               >
                 Pakai
               </button>
@@ -129,7 +132,7 @@ export default function DashboardView({
 
           <section className="card" aria-label="Soal terbaru">
             <div className="card-head-row">
-              <h3>Soal terbaru · Bab 4</h3>
+              <h3>{apiMode ? `Soal terbaru · ${subjectLabel}` : "Soal terbaru · Bab 4"}</h3>
               <button
                 type="button"
                 className="link-btn"
@@ -139,17 +142,23 @@ export default function DashboardView({
               </button>
             </div>
 
-            {latestQuestions.map((item) => (
-              <div className="latest-item" key={item.id}>
-                <span className="tag-code">{item.bloom}</span>
-                <div>
-                  <strong>{item.question}</strong>
-                  <small>
-                    {item.type} · {item.duration} dtk
-                  </small>
+            {latestQuestions.length === 0 ? (
+              <p style={{ margin: 0, color: "#64748b", fontSize: "13.5px" }}>
+                Belum ada soal di akun ini. Buat kuis di Bank soal lalu tambahkan soal pertama Anda.
+              </p>
+            ) : (
+              latestQuestions.map((item) => (
+                <div className="latest-item" key={item.id}>
+                  <span className="tag-code">{item.bloom}</span>
+                  <div>
+                    <strong>{item.question}</strong>
+                    <small>
+                      {item.type} · {item.duration} dtk
+                    </small>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </section>
         </div>
       </div>

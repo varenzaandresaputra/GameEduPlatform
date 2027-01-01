@@ -82,6 +82,11 @@ test("realtime advances after all joined students answer and when the question t
   const fakeRealtime = {
     getSessionById: async () => session,
     getSessionByRoom: async () => session,
+    openSessionLobby: async () => ({
+      session: { ...session },
+      peserta: [],
+      totalSoal: questions.length,
+    }),
     startSession: async () => {
       if (!attemptRunning) {
         attemptNumber += 1;
@@ -213,10 +218,25 @@ test("realtime advances after all joined students answer and when the question t
       { subject: String(id), expiresIn: "1m" },
     ));
     host = await connectToken(hostToken);
+    const lobby = await emitAck(host, "room:open", { sesiId: session.id });
+    assert.equal(lobby.isRunning, false);
+
+    let questionShownBeforeStart = false;
+    const preStartListener = () => {
+      questionShownBeforeStart = true;
+    };
+    host.on("question:show", preStartListener);
+
     const students = await Promise.all(studentTokens.map(connectToken));
+    const joinedNotifications = [];
+    host.on("room:player-joined", (res) => joinedNotifications.push(res.data));
     for (const student of students) {
       await emitAck(student, "room:join", { kodeRoom: session.kode_room });
     }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    host.off("question:show", preStartListener);
+    assert.equal(questionShownBeforeStart, false, "Timer and questions must not start before guru clicks Start");
+    assert.equal(joinedNotifications.length, 2);
 
     const hostQuestion1 = waitForQuestion(host, 1);
     const studentQuestions1 = students.map((student) => waitForQuestion(student, 1));
@@ -280,6 +300,120 @@ test("realtime advances after all joined students answer and when the question t
       }
     }
     for (const socket of connectedSockets) socket.disconnect();
+    await new Promise((resolve) => testSocketServer.close(resolve));
+  }
+});
+
+test("realtime territory grid (rebut_sawah) sends template metadata and broadcasts sawah:pick", async () => {
+  const session = {
+    id: 88,
+    guru_id: 42,
+    kuis_id: 9,
+    kode_room: "551209",
+    status: "terjadwal",
+    template: "rebut_sawah",
+  };
+  const board = [
+    { baris: 1, kolom: 1, nilai: 100, timPemilik: null },
+    { baris: 3, kolom: 3, nilai: 500, timPemilik: null },
+  ];
+  const fakeRealtime = {
+    getSessionById: async () => session,
+    getSessionByRoom: async () => session,
+    openSessionLobby: async () => ({ session: { ...session }, peserta: [], totalSoal: 1 }),
+    startSession: async () => {
+      session.status = "berlangsung";
+      return {
+        session: { ...session },
+        attempt: { id: 881, nomor: 1, soal_aktif: 0, soal_mulai_at: new Date(), status: "berlangsung" },
+      };
+    },
+    getSafeQuestions: async () => [{ soalId: 201, teks: "Soal sawah", durasiDetik: 20, opsi: [] }],
+    joinSession: async (siswaId) => ({
+      id: session.id,
+      kuis_id: session.kuis_id,
+      status: session.status,
+      template: session.template,
+      nama_siswa: `Siswa ${siswaId}`,
+      tim: "B",
+      percobaan_id: null,
+      percobaan_ke: null,
+      soal_aktif: 0,
+      soal_mulai_at: null,
+    }),
+    getTerritoryBoard: async () => board.map((cell) => ({ ...cell })),
+    claimTerritory: async (_sesiId, _attemptId, _siswaId, baris, kolom) => {
+      const target = board.find((cell) => cell.baris === baris && cell.kolom === kolom);
+      target.timPemilik = "B";
+      return { baris, kolom, nilai: target.nilai, timPemilik: "B" };
+    },
+    getLeaderboard: async () => [{ siswaId: 15, nama: "Siswa 15", tim: "B", poin: 500 }],
+    finishSession: async () => true,
+  };
+
+  const testServer = createServer();
+  const testSocketServer = new Server(testServer);
+  attachRealtime(testSocketServer, {
+    realtime: fakeRealtime,
+    databaseQuery: async (sql) => (sql.includes("SELECT huruf") ? [{ huruf: "A" }] : [{ pembahasan: "OK" }]),
+  });
+  await new Promise((resolve) => testServer.listen(0, "127.0.0.1", resolve));
+  const testUrl = `http://127.0.0.1:${testServer.address().port}`;
+  const sockets = [];
+  let host;
+  let started = false;
+  const connectToken = (token) => new Promise((resolve, reject) => {
+    const socket = connect(testUrl, { auth: { token }, reconnection: false, timeout: 3000 });
+    sockets.push(socket);
+    socket.once("connect", () => resolve(socket));
+    socket.once("connect_error", reject);
+  });
+  const emitAck = (socket, event, payload) => new Promise((resolve, reject) => {
+    socket.emit(event, payload, (response) => {
+      if (!response?.data) reject(new Error(response?.pesan || `${event} failed`));
+      else resolve(response.data);
+    });
+  });
+
+  try {
+    const hostToken = jwt.sign({ role: "guru" }, process.env.JWT_SECRET, { subject: "42", expiresIn: "1m" });
+    const studentToken = jwt.sign({ role: "siswa", kelasId: 1 }, process.env.JWT_SECRET, { subject: "15", expiresIn: "1m" });
+    host = await connectToken(hostToken);
+    const student = await connectToken(studentToken);
+
+    const lobby = await emitAck(host, "room:open", { sesiId: session.id });
+    assert.equal(lobby.template, "rebut_sawah");
+
+    const joined = await emitAck(student, "room:join", { kodeRoom: session.kode_room });
+    assert.equal(joined.template, "rebut_sawah");
+    assert.equal(joined.sesiId, session.id);
+
+    const initialBoardPromise = new Promise((resolve) => {
+      student.once("sawah:update", (res) => resolve(res.data));
+    });
+    await emitAck(host, "game:start", { sesiId: session.id });
+    started = true;
+    const initialBoard = await initialBoardPromise;
+    assert.equal(initialBoard.length, 2);
+
+    const updatedBoardPromise = new Promise((resolve) => {
+      host.once("sawah:update", (res) => resolve(res.data));
+    });
+    const picked = await emitAck(student, "sawah:pick", {
+      sesiId: session.id,
+      kodeRoom: session.kode_room,
+      baris: 3,
+      kolom: 3,
+    });
+    assert.equal(picked.timPemilik, "B");
+    const updatedBoard = await updatedBoardPromise;
+    assert.equal(updatedBoard.petak.nilai, 500);
+    assert.equal(updatedBoard.papan.find((p) => p.baris === 3 && p.kolom === 3).timPemilik, "B");
+  } finally {
+    if (started && host?.connected) {
+      await emitAck(host, "game:end", { sesiId: session.id }).catch(() => {});
+    }
+    for (const s of sockets) s.disconnect();
     await new Promise((resolve) => testSocketServer.close(resolve));
   }
 });
